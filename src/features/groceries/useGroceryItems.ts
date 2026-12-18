@@ -59,7 +59,6 @@ export function useGroceryItems(householdId: string | null | undefined) {
   useEffect(() => {
     if (!householdId) return
     let channel: RealtimeChannel | null = supabase.channel(`grocery_items:${householdId}`)
-    let hasSubscribedBefore = false
     channel
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'grocery_items', filter: `household_id=eq.${householdId}` }, (payload) =>
         setItems((list) => upsert(list, payload.new as GroceryItem)),
@@ -71,12 +70,18 @@ export function useGroceryItems(householdId: string | null | undefined) {
         const id = (payload.old as { id?: string }).id
         if (id) setItems((list) => list.filter((i) => i.id !== id))
       })
+      // The server confirms database change streaming shortly *after* the
+      // channel joins (and again after every reconnect). Changes made before
+      // that moment are not delivered, so re-sync once it is confirmed.
+      .on('system', {}, (payload: { extension?: string; status?: string }) => {
+        if (payload?.extension === 'postgres_changes' && payload.status === 'ok') {
+          setRealtime('live')
+          void reload()
+        }
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setRealtime('live')
-          // after a reconnect, re-sync anything missed while offline
-          if (hasSubscribedBefore) void reload()
-          hasSubscribedBefore = true
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           setRealtime('offline')
         }

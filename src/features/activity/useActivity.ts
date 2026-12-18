@@ -39,11 +39,15 @@ export function useActivity(householdId: string | null | undefined, limit = 20) 
           setEntries((list) => (list.some((e) => e.id === entry.id) ? list : [entry, ...list].slice(0, limit)))
         },
       )
+      // Re-sync once change streaming is confirmed (see useGroceryItems).
+      .on('system', {}, (payload: { extension?: string; status?: string }) => {
+        if (payload?.extension === 'postgres_changes' && payload.status === 'ok') void reload()
+      })
       .subscribe()
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [householdId, limit])
+  }, [householdId, limit, reload])
 
   return { entries, loading, error, reload }
 }

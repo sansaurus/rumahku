@@ -52,13 +52,14 @@ async function listen(c, householdId) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'grocery_items', filter: `household_id=eq.${householdId}` }, (p) => events.push(p))
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'grocery_items' }, (p) => events.push({ ...p, unfiltered: true }))
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'household_activity_logs', filter: `household_id=eq.${householdId}` }, (p) => events.push({ ...p, activity: true }))
+  // Ready only once the server confirms change streaming (sent after SUBSCRIBED).
   await new Promise((resolve, reject) => {
+    channel.on('system', {}, (p) => p?.extension === 'postgres_changes' && p.status === 'ok' && resolve())
     channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') resolve()
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`realtime ${status}`))
     })
+    setTimeout(() => reject(new Error('realtime: no postgres_changes confirmation')), 15000)
   })
-  await sleep(500)
   return { events, channel }
 }
 
