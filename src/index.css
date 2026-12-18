@@ -1,0 +1,154 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+
+/* =============================================================================
+   RumahKu design tokens
+   Brand: sage green identity, warm off-white canvas, soft orange accent.
+   Contrast note: white text on sage-500 (#789780) is below WCAG AA, so solid
+   primary buttons use sage-800 (#365B46, "dark green"); sage-500 is used for
+   icons, highlights and tinted surfaces.
+   ========================================================================== */
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Brand green */
+  --color-sage-50: #f3f6f3;
+  --color-sage-100: #e5ece6;
+  --color-sage-200: #cbd9ce;
+  --color-sage-300: #a9bfaf;
+  --color-sage-400: #8fab97;
+  --color-sage-500: #789780; /* Primary */
+  --color-sage-600: #5f7f68;
+  --color-sage-700: #4a6c55;
+  --color-sage-800: #365b46; /* Dark green */
+  --color-sage-900: #284535;
+
+  /* Accent orange */
+  --color-accent-50: #fdf5ee;
+  --color-accent-100: #fbe8d6;
+  --color-accent-200: #f5cfa9;
+  --color-accent-400: #e9a66a; /* Accent */
+  --color-accent-600: #c47a37;
+  --color-accent-700: #9a5d27;
+
+  /* Neutrals */
+  --color-canvas: #f8f8f4; /* Warm off-white background */
+  --color-surface: #ffffff; /* Card background */
+  --color-subtle: #f2f3ee; /* Hover / inset surfaces */
+  --color-ink: #252b27; /* Main text */
+  --color-ink-soft: #545b56; /* Secondary body text (AA on white) */
+  --color-muted: #858b86; /* Metadata, placeholders */
+  --color-line: #e8ebe6; /* Borders */
+  --color-line-strong: #d7dcd5;
+
+  /* Status */
+  --color-danger-50: #fbefec;
+  --color-danger-500: #c2533f;
+  --color-danger-600: #a8432f;
+  --color-info-50: #eef3f8;
+  --color-info-500: #5b7fa6;
+  --color-warning-50: #fdf5ee;
+  --color-warning-600: #b26c2c;
+
+  /* Radius */
+  --radius-control: 0.625rem; /* 10px: inputs, buttons */
+  --radius-card: 1rem; /* 16px: cards, modals */
+
+  /* Elevation — deliberately subtle */
+  --shadow-card: 0 1px 2px rgb(37 43 39 / 0.04), 0 1px 3px rgb(37 43 39 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(37 43 39 / 0.18), 0 2px 6px rgb(37 43 39 / 0.06);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --animate-slide-up: slide-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes slide-in-left {
+    from { transform: translateX(-100%); }
+    to { transform: none; }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection {
+    @apply bg-sage-200 text-ink;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-sage-500);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Typography scale (one place, used everywhere) */
+@utility text-page-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  @media (width >= 40rem) {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+  }
+}
+@utility text-section-title {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+@utility text-card-title {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+}
+@utility text-body {
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+@utility text-label {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 550;
+}
+@utility text-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--color-muted);
+}
+@utility text-overline {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
