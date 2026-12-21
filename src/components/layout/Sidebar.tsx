@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { PanelLeftClose, PanelLeftOpen, UserPlus } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
-import { isAvailable, NAV_SECTIONS } from '@/config/navigation'
+import { NAV_SECTIONS } from '@/config/navigation'
 import { useHousehold } from '@/features/households/household-context'
 import { cn } from '@/lib/cn'
 
@@ -46,7 +46,6 @@ export function Sidebar({ collapsed = false, onToggleCollapse, onNavigate, varia
             <ul className="space-y-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon
-                const soon = !isAvailable(item)
                 return (
                   <li key={item.key}>
                     <NavLink
@@ -67,9 +66,6 @@ export function Sidebar({ collapsed = false, onToggleCollapse, onNavigate, varia
                           {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sage-600" aria-hidden />}
                           <Icon className={cn('size-[18px] shrink-0', isActive ? 'text-sage-700' : 'text-muted group-hover:text-ink-soft')} />
                           {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                          {!collapsed && soon && (
-                            <span className="rounded-md bg-subtle px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">Soon</span>
-                          )}
                         </>
                       )}
                     </NavLink>

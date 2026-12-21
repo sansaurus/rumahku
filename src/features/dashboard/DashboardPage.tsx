@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, CalendarDays, History, ListChecks, Plus, Receipt, ShoppingBasket, UserPlus, Users, Wallet, Wrench, Zap } from 'lucide-react'
+import { ArrowRight, History, ListChecks, Plus, Receipt, ShoppingBasket, UserPlus, Users, Wallet, Zap } from 'lucide-react'
 import { Avatar, AvatarStack, Badge, Button, Card, CardBody, CardHeader, CheckCircle, EmptyState, ErrorState, SkeletonRows, useToast } from '@/components/ui'
 import { ActivityItem } from '@/features/activity/ActivityItem'
 import { useActivity } from '@/features/activity/useActivity'
@@ -9,17 +10,22 @@ import { useGroceryItems } from '@/features/groceries/useGroceryItems'
 import { useActiveHousehold } from '@/features/households/household-context'
 import { roleLabels } from '@/features/households/permissions'
 import { cn } from '@/lib/cn'
+import { addDays, todayISO } from '@/lib/dates'
 import { getErrorMessage } from '@/lib/errors'
-import { displayName, firstName, formatLongDate, formatQuantity, formatRelative, greetingFor } from '@/lib/format'
-import { ModulePreviewCard } from './ModulePreviewCard'
+import { displayName, firstName, formatCurrency, formatLongDate, formatQuantity, formatRelative, greetingFor } from '@/lib/format'
+import { BillsDueCard, MaintenanceCard, PantryExpiringCard, TodaysChoresCard, UpcomingEventsCard } from './DashboardSections'
 import { QUICK_ACTIONS } from './quickActions'
 import { StatCard } from './StatCard'
+import { useHouseholdDigest } from './useHouseholdDigest'
 
 export function DashboardPage() {
   const { user, profile } = useAuth()
   const { active, members, membersLoading, permissions, memberByUserId } = useActiveHousehold()
   const groceries = useGroceryItems(active.id)
   const activity = useActivity(active.id, 8)
+  const today = todayISO(active.timezone)
+  const digest = useHouseholdDigest('dashboard', active.id, today)
+  const sectionProps = { digest: digest.data, loading: digest.loading, today, userId: user?.id, onChanged: digest.reload }
   const navigate = useNavigate()
   const toast = useToast()
 
@@ -27,6 +33,21 @@ export function DashboardPage() {
   const toBuy = groceries.items.filter((i) => !i.is_purchased)
   const purchased = groceries.items.length - toBuy.length
   const recent = groceries.items.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5)
+  const stats = useMemo(() => {
+    const d = digest.data
+    const in30 = addDays(today, 30)
+    const bills = d.bills.filter((b) => b.due_date <= in30)
+    return {
+      pendingChores: d.chores.length,
+      overdueChores: d.chores.filter((c) => c.due_date && c.due_date < today).length,
+      dueToday: d.chores.filter((c) => c.due_date === today).length,
+      billsTotal: bills.reduce((s, b) => s + Number(b.amount), 0),
+      billsCount: bills.length,
+      overdueBills: bills.filter((b) => b.due_date < today).length,
+      spent: d.expenses.reduce((s, e) => s + Number(e.amount), 0),
+      myShare: d.expenses.reduce((s, e) => s + Number(e.expense_shares.find((x) => x.user_id === user?.id)?.amount ?? 0), 0),
+    }
+  }, [digest.data, today, user?.id])
   const progress = groceries.items.length ? Math.round((purchased / groceries.items.length) * 100) : 0
 
   return (
@@ -54,7 +75,15 @@ export function DashboardPage() {
 
       {/* Overview */}
       <section aria-label="Household overview" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label="Pending chores" icon={<ListChecks />} to="/chores" upcomingPhase={2} />
+        <StatCard
+          label="Pending chores"
+          icon={<ListChecks />}
+          to="/chores"
+          loading={digest.loading}
+          value={stats.pendingChores}
+          valueTone={stats.overdueChores ? 'danger' : undefined}
+          detail={stats.overdueChores ? `${stats.overdueChores} overdue` : stats.dueToday ? `${stats.dueToday} due today` : 'All on track'}
+        />
         <StatCard
           label="Groceries to buy"
           icon={<ShoppingBasket />}
@@ -63,12 +92,33 @@ export function DashboardPage() {
           value={toBuy.length}
           detail={groceries.items.length ? `${purchased} purchased` : 'List is empty'}
         />
-        <StatCard label="Upcoming bills" icon={<Receipt />} to="/bills" upcomingPhase={4} />
-        <StatCard label="Expenses this month" icon={<Wallet />} to="/expenses" upcomingPhase={4} accent="accent" />
+        <StatCard
+          label="Upcoming bills"
+          icon={<Receipt />}
+          to="/bills"
+          loading={digest.loading}
+          value={formatCurrency(stats.billsTotal)}
+          valueTone={stats.overdueBills ? 'danger' : undefined}
+          detail={stats.overdueBills ? `${stats.overdueBills} overdue` : stats.billsCount ? `${stats.billsCount} due in 30 days` : 'Nothing due'}
+        />
+        <StatCard
+          label="Expenses this month"
+          icon={<Wallet />}
+          to="/expenses"
+          accent="accent"
+          loading={digest.loading}
+          value={formatCurrency(stats.spent)}
+          detail={`Your share ${formatCurrency(stats.myShare)}`}
+        />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <div className="grid gap-6 md:grid-cols-2">
+            <TodaysChoresCard {...sectionProps} />
+            <UpcomingEventsCard {...sectionProps} />
+          </div>
+
           {/* Grocery summary */}
           <Card>
             <CardHeader
@@ -140,17 +190,10 @@ export function DashboardPage() {
           </Card>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <ModulePreviewCard title="Today's chores" icon={<ListChecks />} phase={2} to="/chores" emptyTitle="No chores yet" emptyText="Chore assignments and schedules arrive in the next phase." />
-            <ModulePreviewCard title="Upcoming events" icon={<CalendarDays />} phase={2} to="/calendar" emptyTitle="No events yet" emptyText="Family appointments and important dates will appear here." />
+            <BillsDueCard {...sectionProps} />
+            <MaintenanceCard {...sectionProps} />
           </div>
-          <ModulePreviewCard
-            title="Maintenance reminders"
-            icon={<Wrench />}
-            phase={3}
-            to="/maintenance"
-            emptyTitle="No maintenance scheduled"
-            emptyText="Track aircon servicing, water filters and more — coming with the inventory module."
-          />
+          <PantryExpiringCard {...sectionProps} />
         </div>
 
         <div className="space-y-6">
@@ -160,16 +203,11 @@ export function DashboardPage() {
             <CardBody className="grid grid-cols-1 gap-2">
               {QUICK_ACTIONS.map((a) => {
                 const Icon = a.icon
-                return a.to ? (
+                return (
                   <Link key={a.key} to={a.to} className="flex items-center gap-3 rounded-xl border border-sage-200 bg-sage-50 px-3.5 py-2.5 text-sm font-semibold text-sage-900 hover:bg-sage-100">
                     <Icon className="size-4 text-sage-700" /> {a.label}
                     <Plus className="ml-auto size-4 text-sage-700" />
                   </Link>
-                ) : (
-                  <div key={a.key} className="flex items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-sm font-medium text-muted" aria-disabled="true">
-                    <Icon className="size-4" /> {a.label}
-                    <span className="ml-auto text-[11px] font-semibold uppercase tracking-wide">Phase {a.phase}</span>
-                  </div>
                 )
               })}
             </CardBody>

@@ -2,14 +2,14 @@
 
 **Run your home together.** RumahKu is a household management app for families, couples and housemates: shared groceries, chores, calendar, bills, expenses, pantry, inventory and home maintenance — in one place, synced live between household members.
 
-> **Status: Phase 1 (Foundation).** Accounts, households, invitations, member management, the dashboard, the real-time shared grocery list and the activity feed are live. Other modules show "Coming in Phase N" placeholders and contain no fake data.
+> **Status:** all modules are built — accounts, households and invite codes, dashboard, groceries, chores, calendar, pantry with expiry alerts, inventory with photos and receipts, maintenance schedules, bills, and expense splitting with balances. Everything syncs live between household members. Not built yet: push notifications, smart suggestions, monthly reports and analytics (see the roadmap).
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, Lucide icons, React Router |
-| Backend | Supabase — Postgres, Auth, Realtime, Row Level Security (Storage planned for Phase 3) |
+| Backend | Supabase — Postgres, Auth, Realtime, Storage, Row Level Security |
 | Hosting | Netlify (frontend), Supabase (backend), GitHub (source, auto-deploy) |
 
 ## Project structure
@@ -21,22 +21,29 @@ src/
     ui/           design-system primitives (Button, Input, Modal, Toast, Badge, …)
     layout/       AppLayout, Sidebar, Topbar, MobileNav, NotificationCenter, …
     brand/        logo
-  config/         navigation + module/phase registry
+  config/         navigation (sidebar sections)
   features/
     auth/         Supabase Auth: provider, pages, validation
     households/   household context, onboarding, members, permissions
     invitations/  invite / accept / decline / revoke
     groceries/    list, realtime hook, shopping mode, quick add
+    chores/       chores, recurrence, completion history
+    calendar/     month / week / day calendar
+    pantry/       pantry stock and expiry
+    inventory/    items, photos, receipts, warranty
+    maintenance/  schedules and service history
+    bills/        bills, payments, recurring bills
+    expenses/     expense splitting, balances, settle up
     activity/     household activity feed
-    dashboard/    dashboard and quick actions
+    dashboard/    dashboard, quick actions, reminders
     settings/     profile & household settings
-    modules/      placeholder page for modules in later phases
-  lib/            supabase client, env, errors, formatting, storage
+  hooks/          useLiveQuery (load + realtime reload)
+  lib/            supabase client, env, errors, formatting, dates, files
   types/          generated database types + app domain types
 supabase/
   migrations/     SQL migrations (source of truth for the schema)
   tests/database/ pgTAP tests for RLS and permissions
-tests/integration Node test hitting Auth, RPCs, RLS and Realtime
+tests/integration Node tests hitting Auth, RPCs, RLS, Storage and Realtime
 docs/             database architecture and design system
 ```
 
@@ -91,7 +98,7 @@ Then point `.env` at `http://127.0.0.1:54321` and the publishable key printed by
    npx supabase db push
    ```
 
-   …or open **SQL Editor** in the dashboard and run each file in `supabase/migrations/` **in filename order** (0001 → 0005). The migrations only create new objects; they do not drop or alter existing tables.
+   …or open **SQL Editor** in the dashboard and run each file in `supabase/migrations/` **in filename order** (0001 → 0009). The migrations only create new objects; they do not drop or alter existing tables. Migration 0007 also creates the private Storage bucket `household-files` used for item photos and receipts.
 
 2. **Auth → URL Configuration**
    - Site URL: your Netlify URL, e.g. `https://rumahku.netlify.app`
@@ -99,7 +106,7 @@ Then point `.env` at `http://127.0.0.1:54321` and the publishable key printed by
 
 3. **Auth → Providers → Email:** **Confirm email** may be on or off. Joining a household needs the invited e-mail address *and* the one-time invite code, so invitations stay safe even when sign-ups are not e-mail-verified. (With it off, password-reset e-mails are the only e-mails the app relies on.)
 
-4. **Realtime:** nothing to click — migration 0004 adds the tables to the `supabase_realtime` publication. You can verify under **Database → Publications**.
+4. **Realtime:** nothing to click — the migrations add the tables to the `supabase_realtime` publication. You can verify under **Database → Publications**.
 
 5. **Password policy (recommended):** Auth → Policies → minimum length 8.
 
@@ -125,13 +132,15 @@ See [docs/DATABASE.md](docs/DATABASE.md) for tables, relationships and RLS polic
 | `npm run db:test` | pgTAP RLS & permission tests (local stack) |
 | `npm run db:types` | Regenerate `src/types/database.ts` from the local schema |
 | `npm run test:integration` | Auth + RPC + RLS + Realtime test with three users (local stack; set `SUPABASE_KEY`) |
+| `npm run test:modules` | Every module through the real API, incl. Storage and Realtime (local stack; set `SUPABASE_KEY`) |
 
 ## Security model (summary)
 
 - Every table has RLS enabled; `anon` has no privileges at all.
 - Household data is readable only by members of that household (`private.is_household_member`).
 - Privileged writes (create household, invite, accept, change role, remove member) go through `SECURITY DEFINER` functions that re-check the caller's role.
-- Column-level grants stop clients from forging `created_by`, `purchased_by`, roles, etc.
+- Column-level grants stop clients from forging `created_by`, `purchased_by`, roles, chore completions, bill payments, etc. Expenses and their shares can only be written through `save_expense`, which keeps splits exact to the sen.
+- Files (item photos, receipts) live in a private Storage bucket, one folder per household, readable only by members through short-lived signed URLs.
 - Joining a household needs two things: signing in with the invited e-mail address **and** entering the one-time invite code (8 characters, shared by the inviter, e.g. on WhatsApp). Only a bcrypt hash of the code is stored and it is not readable through the API; 5 wrong codes lock the invitation, and owners/admins can issue a new code.
 - The frontend only ever holds the publishable key. `.env` files are git-ignored.
 
@@ -139,8 +148,8 @@ See [docs/DATABASE.md](docs/DATABASE.md) for tables, relationships and RLS polic
 
 | Phase | Scope |
 | --- | --- |
-| **1 · Foundation** ✅ | Auth, households, invitations, members, dashboard, shared groceries (realtime), activity feed |
-| 2 · Daily household | Chores (assignments, recurrence, completion history), family calendar, reminders |
-| 3 · Home management | Inventory with photos & receipts (private Storage), warranties, maintenance schedules & service history |
-| 4 · Finances | Bills, recurring bills, expense splitting (equal/custom), balances, settlements (RM) |
-| 5 · Smart features | Pantry & expiry alerts, push notifications, suggestions, monthly reports, analytics |
+| **1 · Foundation** ✅ | Auth, households, invitations with invite codes, members, dashboard, shared groceries (realtime), activity feed |
+| **2 · Daily household** ✅ | Chores (assignments, daily/weekly/monthly repeats, priorities, completion history), family calendar (month/week/day, member colours, reminders) |
+| **3 · Home management** ✅ | Inventory with photos & receipts (private Storage), warranties, maintenance schedules & service history |
+| **4 · Finances** ✅ | Bills (recurring, paid/unpaid, payment history), expense splitting (equal/custom), balances, settle up (RM) |
+| **5 · Smart features** | ✅ Pantry & expiry alerts, in-app reminders (notification bell + dashboard). Not built yet: push notifications, smart suggestions, monthly reports, analytics, recurring calendar events |

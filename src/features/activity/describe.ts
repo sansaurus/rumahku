@@ -1,5 +1,13 @@
 import {
+  CalendarDays,
   CheckCircle2,
+  HandCoins,
+  ListChecks,
+  Package,
+  Receipt,
+  Refrigerator,
+  Wallet,
+  Wrench,
   Home,
   LogOut,
   Mail,
@@ -15,8 +23,21 @@ import {
 } from 'lucide-react'
 import type { ActivityLog } from '@/types/app'
 import { roleLabels } from '@/features/households/permissions'
+import { formatCurrency } from '@/lib/format'
 
-type Meta = Record<string, string | undefined>
+type Meta = Record<string, string | number | undefined>
+
+/** Wording for the generic <entity>.added / .updated / .deleted actions. */
+const ENTITIES: Record<string, { icon: LucideIcon; added: (n: string) => string; updated: (n: string) => string; deleted: (n: string) => string }> = {
+  chore: { icon: ListChecks, added: (n) => `added the chore ${n}`, updated: (n) => `updated the chore ${n}`, deleted: (n) => `deleted the chore ${n}` },
+  calendar_event: { icon: CalendarDays, added: (n) => `added ${n} to the calendar`, updated: (n) => `updated the event ${n}`, deleted: (n) => `removed ${n} from the calendar` },
+  inventory_item: { icon: Package, added: (n) => `added ${n} to the inventory`, updated: (n) => `updated ${n} in the inventory`, deleted: (n) => `removed ${n} from the inventory` },
+  maintenance_schedule: { icon: Wrench, added: (n) => `scheduled ${n}`, updated: (n) => `updated the schedule ${n}`, deleted: (n) => `deleted the schedule ${n}` },
+  maintenance_record: { icon: Wrench, added: (n) => `logged a service: ${n}`, updated: (n) => `updated the service record ${n}`, deleted: (n) => `deleted the service record ${n}` },
+  bill: { icon: Receipt, added: (n) => `added the bill ${n}`, updated: (n) => `updated the bill ${n}`, deleted: (n) => `deleted the bill ${n}` },
+  expense: { icon: Wallet, added: (n) => `added the expense ${n}`, updated: (n) => `updated the expense ${n}`, deleted: (n) => `deleted the expense ${n}` },
+  pantry_item: { icon: Refrigerator, added: (n) => `added ${n} to the pantry`, updated: (n) => `updated ${n} in the pantry`, deleted: (n) => `removed ${n} from the pantry` },
+}
 
 export interface ActivityDescription {
   icon: LucideIcon
@@ -29,7 +50,8 @@ export interface ActivityDescription {
 
 export function describeActivity(log: ActivityLog): ActivityDescription {
   const m = (log.metadata ?? {}) as Meta
-  const name = m.name ?? 'an item'
+  const name = String(m.name ?? 'an item')
+  const money = m.amount !== undefined ? ` (${formatCurrency(Number(m.amount))})` : ''
   switch (log.action) {
     case 'household.created':
       return { icon: Home, tone: 'sage', text: `created the household ${m.name ?? ''}`.trim() }
@@ -72,7 +94,25 @@ export function describeActivity(log: ActivityLog): ActivityDescription {
       return { icon: Pencil, tone: 'neutral', text: `updated ${name}` }
     case 'grocery_item.deleted':
       return { icon: Trash2, tone: 'danger', text: `removed ${name} from the grocery list` }
-    default:
+    case 'chore.completed':
+      return { icon: CheckCircle2, tone: 'sage', text: `completed ${name}` }
+    case 'chore.reopened':
+      return { icon: RotateCcw, tone: 'neutral', text: `reopened ${name}` }
+    case 'bill.paid':
+      return { icon: CheckCircle2, tone: 'sage', text: `paid ${name}${money}` }
+    case 'bill.payment_undone':
+      return { icon: RotateCcw, tone: 'neutral', text: `undid the payment for ${name}${money}` }
+    case 'settlement.added':
+      return { icon: HandCoins, tone: 'sage', text: `recorded that ${m.from_name ?? 'someone'} paid ${m.to_name ?? 'someone'}${money}` }
+    case 'settlement.deleted':
+      return { icon: Trash2, tone: 'danger', text: `deleted a repayment from ${m.from_name ?? 'someone'} to ${m.to_name ?? 'someone'}${money}` }
+    default: {
+      const [entity, verb] = log.action.split('.')
+      const e = ENTITIES[entity]
+      if (e && (verb === 'added' || verb === 'updated' || verb === 'deleted')) {
+        return { icon: verb === 'deleted' ? Trash2 : e.icon, tone: verb === 'added' ? 'sage' : verb === 'deleted' ? 'danger' : 'neutral', text: e[verb](name) }
+      }
       return { icon: Pencil, tone: 'neutral', text: log.action.replace(/[._]/g, ' ') }
+    }
   }
 }

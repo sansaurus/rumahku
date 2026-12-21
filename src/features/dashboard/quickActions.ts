@@ -4,15 +4,14 @@ export interface QuickAction {
   key: string
   label: string
   icon: LucideIcon
-  /** Route to open; undefined while the module is not yet available. */
-  to?: string
-  phase: number
+  /** Route that opens the module with its "add" form. */
+  to: string
 }
 
 export const QUICK_ACTIONS: QuickAction[] = [
-  { key: 'grocery', label: 'Add grocery item', icon: ShoppingBasket, to: '/groceries?new=1', phase: 1 },
-  { key: 'chore', label: 'Add chore', icon: ListPlus, phase: 2 },
-  { key: 'event', label: 'Add calendar event', icon: CalendarPlus, phase: 2 },
-  { key: 'inventory', label: 'Add inventory item', icon: PackagePlus, phase: 3 },
-  { key: 'expense', label: 'Add expense', icon: Wallet, phase: 4 },
+  { key: 'chore', label: 'Add chore', icon: ListPlus, to: '/chores?new=1' },
+  { key: 'grocery', label: 'Add grocery item', icon: ShoppingBasket, to: '/groceries?new=1' },
+  { key: 'expense', label: 'Add expense', icon: Wallet, to: '/expenses?new=1' },
+  { key: 'event', label: 'Add calendar event', icon: CalendarPlus, to: '/calendar?new=1' },
+  { key: 'inventory', label: 'Add inventory item', icon: PackagePlus, to: '/inventory?new=1' },
 ]

@@ -27,4 +27,5 @@ export const STORAGE_KEYS = {
   activeHousehold: 'rumahku:active-household',
   sidebarCollapsed: 'rumahku:sidebar-collapsed',
   notificationsSeenAt: 'rumahku:notifications-seen-at',
+  remindersSeen: 'rumahku:reminders-seen',
 } as const

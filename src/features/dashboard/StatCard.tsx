@@ -8,13 +8,13 @@ interface StatCardProps {
   value?: ReactNode
   detail?: ReactNode
   to: string
-  /** Module not available yet: shows a muted placeholder instead of a number. */
-  upcomingPhase?: number
+  /** Colours the value, e.g. danger when something is overdue. */
+  valueTone?: 'danger' | 'accent'
   accent?: 'sage' | 'accent'
   loading?: boolean
 }
 
-export function StatCard({ label, icon, value, detail, to, upcomingPhase, accent = 'sage', loading }: StatCardProps) {
+export function StatCard({ label, icon, value, detail, to, valueTone, accent = 'sage', loading }: StatCardProps) {
   return (
     <Link
       to={to}
@@ -25,25 +25,16 @@ export function StatCard({ label, icon, value, detail, to, upcomingPhase, accent
         <span
           className={cn(
             'flex size-8 items-center justify-center rounded-lg [&_svg]:size-4',
-            upcomingPhase ? 'bg-subtle text-muted' : accent === 'accent' ? 'bg-accent-50 text-accent-700' : 'bg-sage-50 text-sage-700',
+            accent === 'accent' ? 'bg-accent-50 text-accent-700' : 'bg-sage-50 text-sage-700',
           )}
         >
           {icon}
         </span>
       </div>
-      {upcomingPhase ? (
-        <>
-          <p className="mt-3 text-2xl font-semibold tracking-tight text-line-strong" aria-hidden>
-            —
-          </p>
-          <p className="text-meta mt-1">Available in Phase {upcomingPhase}</p>
-        </>
-      ) : (
-        <>
-          <p className={cn('mt-3 text-2xl font-semibold tabular-nums tracking-tight text-ink', loading && 'animate-pulse text-line-strong')}>{loading ? '··' : value}</p>
+      <>
+          <p className={cn('mt-3 text-2xl font-semibold tabular-nums tracking-tight', valueTone === 'danger' ? 'text-danger-600' : valueTone === 'accent' ? 'text-accent-700' : 'text-ink', loading && 'animate-pulse text-line-strong')}>{loading ? '··' : value}</p>
           {detail && <p className="text-meta mt-1">{detail}</p>}
-        </>
-      )}
+      </>
     </Link>
   )
 }

@@ -24,3 +24,25 @@ export type MyHousehold = Household & {
 }
 
 export type MyInvitation = Database['public']['Functions']['get_my_invitations']['Returns'][number]
+
+// Phase 2 – daily household management
+export type Chore = Tables<'chores'>
+export type ChoreCompletion = Tables<'chore_completions'>
+export type CalendarEvent = Tables<'calendar_events'>
+
+// Phase 3 – home management
+export type InventoryItem = Tables<'inventory_items'>
+export type InventoryDocument = Tables<'inventory_documents'>
+export type MaintenanceSchedule = Tables<'maintenance_schedules'>
+export type MaintenanceRecord = Tables<'maintenance_records'>
+
+// Phase 4 – money
+export type Bill = Tables<'bills'>
+export type BillPayment = Tables<'bill_payments'>
+export type Expense = Tables<'expenses'>
+export type ExpenseShare = Tables<'expense_shares'>
+export type Settlement = Tables<'settlements'>
+export type MemberBalance = Database['public']['Functions']['get_household_balances']['Returns'][number]
+
+// Phase 5 – kitchen
+export type PantryItem = Tables<'pantry_items'>

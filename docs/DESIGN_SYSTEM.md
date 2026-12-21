@@ -48,5 +48,5 @@ Button (primary, secondary, ghost, danger, accent; sm/md/lg/icon; loading) · In
 
 - Every page: `PageHeader` (title, subtitle, primary action), loading skeleton, empty state, error state with retry, toast on success, `ConfirmDialog` before destructive actions.
 - Simple create/edit happens in modals; no page navigation for small actions.
-- Modules not yet built show a "Coming in Phase N" badge and an explanatory placeholder — never fake data.
+- Empty modules show a helpful empty state with a clear first action — never fake data.
 - Mobile: bottom navigation with a central quick-add button, a slide-in drawer for the full menu, 44px minimum touch targets.

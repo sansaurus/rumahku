@@ -13,7 +13,8 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "db:types": "supabase gen types typescript --local --schema public > src/types/database.ts && npx -y oxfmt src/types/database.ts",
-    "test:integration": "node tests/integration/phase1.mjs"
+    "test:integration": "node tests/integration/phase1.mjs",
+    "test:modules": "node tests/integration/modules.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
