@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, Copy, Mail, UserPlus } from 'lucide-react'
+import { Mail, UserPlus } from 'lucide-react'
 import { Button, Input, Modal, Select, Textarea } from '@/components/ui'
 import { validateEmail } from '@/features/auth/validation'
 import { useActiveHousehold } from '@/features/households/household-context'
 import { roleDescriptions } from '@/features/households/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import type { HouseholdRole } from '@/types/app'
-import { inviteMember } from './api'
+import { inviteMember, type CreatedInvitation } from './api'
+import { InviteCodePanel } from './InviteCodePanel'
 
 interface Props {
   open: boolean
@@ -21,9 +22,7 @@ export function InviteMemberModal({ open, onClose, onInvited }: Props) {
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const [saving, setSaving] = useState(false)
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const signUpLink = `${window.location.origin}/register`
+  const [created, setCreated] = useState<(CreatedInvitation & { email: string }) | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -31,8 +30,7 @@ export function InviteMemberModal({ open, onClose, onInvited }: Props) {
       setRole('member')
       setMessage('')
       setErrors({})
-      setSentTo(null)
-      setCopied(false)
+      setCreated(null)
     }
   }, [open])
 
@@ -43,8 +41,8 @@ export function InviteMemberModal({ open, onClose, onInvited }: Props) {
     if (v) return
     setSaving(true)
     try {
-      await inviteMember({ householdId: active.id, email, role, message })
-      setSentTo(email.trim().toLowerCase())
+      const result = await inviteMember({ householdId: active.id, email, role, message })
+      setCreated({ ...result, email: email.trim().toLowerCase() })
       onInvited()
     } catch (err) {
       setErrors({ form: getErrorMessage(err, 'Could not send the invitation.') })
@@ -53,28 +51,22 @@ export function InviteMemberModal({ open, onClose, onInvited }: Props) {
     }
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(signUpLink)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
-
   return (
     <Modal
       open={open}
       onClose={onClose}
       dismissible={!saving}
-      title={sentTo ? 'Invitation created' : `Invite to ${active.name}`}
-      description={sentTo ? undefined : 'Invite someone by e-mail. They join when they sign in with that address and accept.'}
+      title={created ? 'Invitation created' : `Invite to ${active.name}`}
+      description={
+        created
+          ? `${created.email} can join ${active.name} for the next 14 days.`
+          : 'Invite someone by e-mail. You will get a code to send them, and they join by signing in with that address and entering the code.'
+      }
       icon={<UserPlus />}
       footer={
-        sentTo ? (
+        created ? (
           <>
-            <Button variant="secondary" onClick={() => setSentTo(null)}>
+            <Button variant="secondary" onClick={() => setCreated(null)}>
               Invite someone else
             </Button>
             <Button onClick={onClose}>Done</Button>
@@ -91,26 +83,9 @@ export function InviteMemberModal({ open, onClose, onInvited }: Props) {
         )
       }
     >
-      {sentTo ? (
-        <div className="space-y-4 pb-2">
-          <div className="flex items-start gap-3 rounded-xl bg-sage-50 p-4">
-            <Check className="mt-0.5 size-5 shrink-0 text-sage-700" />
-            <p className="text-sm text-sage-900">
-              <span className="font-semibold">{sentTo}</span> can now join {active.name}. The invitation is valid for 14 days.
-            </p>
-          </div>
-          <div>
-            <p className="text-label text-ink">Let them know</p>
-            <p className="mt-1 text-sm text-ink-soft">
-              Share this link. Once they sign up or sign in with <span className="font-medium text-ink">{sentTo}</span>, the invitation will be waiting for them.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <input readOnly value={signUpLink} aria-label="Sign-up link" className="h-10 min-w-0 flex-1 rounded-control border border-line bg-subtle px-3 text-sm text-ink-soft" />
-              <Button variant="secondary" onClick={copyLink} leftIcon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
-                {copied ? 'Copied' : 'Copy'}
-              </Button>
-            </div>
-          </div>
+      {created ? (
+        <div className="pb-2">
+          <InviteCodePanel email={created.email} code={created.code} householdName={active.name} />
         </div>
       ) : (
         <form id="invite-form" onSubmit={onSubmit} className="space-y-4 pb-2" noValidate>

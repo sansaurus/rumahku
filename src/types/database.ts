@@ -191,9 +191,11 @@ export type Database = {
       };
       household_invitations: {
         Row: {
+          code_hash: string | null;
           created_at: string;
           email: string;
           expires_at: string;
+          failed_attempts: number;
           household_id: string;
           id: string;
           invited_by: string | null;
@@ -205,9 +207,11 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          code_hash?: string | null;
           created_at?: string;
           email: string;
           expires_at?: string;
+          failed_attempts?: number;
           household_id: string;
           id?: string;
           invited_by?: string | null;
@@ -218,9 +222,11 @@ export type Database = {
           status?: Database["public"]["Enums"]["invitation_status"];
         };
         Update: {
+          code_hash?: string | null;
           created_at?: string;
           email?: string;
           expires_at?: string;
+          failed_attempts?: number;
           household_id?: string;
           id?: string;
           invited_by?: string | null;
@@ -372,8 +378,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      accept_invitation: { Args: { p_code: string; p_invitation_id: string }; Returns: Json };
       clear_purchased_grocery_items: { Args: { p_household_id: string }; Returns: number };
       create_household: { Args: { p_description?: string; p_name: string }; Returns: string };
+      decline_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       get_my_invitations: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -394,13 +402,13 @@ export type Database = {
           p_message?: string;
           p_role?: Database["public"]["Enums"]["household_role"];
         };
-        Returns: string;
+        Returns: {
+          code: string;
+          invitation_id: string;
+        }[];
       };
+      regenerate_invitation_code: { Args: { p_invitation_id: string }; Returns: string };
       remove_household_member: { Args: { p_member_id: string }; Returns: undefined };
-      respond_to_invitation: {
-        Args: { p_accept: boolean; p_invitation_id: string };
-        Returns: string;
-      };
       revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       transfer_household_ownership: { Args: { p_member_id: string }; Returns: undefined };
       update_member_role: {

@@ -5,7 +5,8 @@ import { roleLabels } from '@/features/households/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 import type { MyInvitation } from '@/types/app'
-import { respondToInvitation } from './api'
+import { AcceptInvitationModal } from './AcceptInvitationModal'
+import { declineInvitation } from './api'
 
 interface Props {
   invitations: MyInvitation[]
@@ -18,25 +19,28 @@ export function InvitationList({ invitations, onAccepted, onChanged }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [declining, setDeclining] = useState<MyInvitation | null>(null)
 
-  async function accept(inv: MyInvitation) {
-    setBusyId(inv.id)
-    try {
-      const householdId = await respondToInvitation(inv.id, true)
-      toast.success(`Welcome to ${inv.household_name}!`)
-      if (householdId) await onAccepted(householdId, inv.household_name)
-    } catch (e) {
-      toast.error('Could not accept the invitation', getErrorMessage(e))
-      await onChanged()
-    } finally {
-      setBusyId(null)
-    }
+  const [accepting, setAccepting] = useState<MyInvitation | null>(null)
+
+  async function joined(householdId: string, householdName: string) {
+    setAccepting(null)
+    toast.success(`Welcome to ${householdName}!`)
+    await onAccepted(householdId, householdName)
+  }
+
+  async function locked() {
+    const inv = accepting
+    toast.error(
+      'Invitation locked',
+      `Too many wrong codes were entered. Ask ${inv?.invited_by_name ?? 'the household'} to send you a new invitation.`,
+    )
+    await onChanged()
   }
 
   async function decline() {
     if (!declining) return
     setBusyId(declining.id)
     try {
-      await respondToInvitation(declining.id, false)
+      await declineInvitation(declining.id)
       toast.info('Invitation declined')
       setDeclining(null)
       await onChanged()
@@ -74,13 +78,14 @@ export function InvitationList({ invitations, onAccepted, onChanged }: Props) {
               <Button variant="secondary" leftIcon={<X className="size-4" />} onClick={() => setDeclining(inv)} disabled={busyId === inv.id}>
                 Decline
               </Button>
-              <Button leftIcon={<Check className="size-4" />} onClick={() => accept(inv)} loading={busyId === inv.id && !declining}>
+              <Button leftIcon={<Check className="size-4" />} onClick={() => setAccepting(inv)} disabled={busyId === inv.id}>
                 Accept & join
               </Button>
             </div>
           </li>
         ))}
       </ul>
+      <AcceptInvitationModal invitation={accepting} onClose={() => setAccepting(null)} onJoined={joined} onGone={locked} />
       <ConfirmDialog
         open={!!declining}
         title="Decline invitation?"

@@ -9,7 +9,8 @@ export type HouseholdMemberRow = Tables<'household_members'>
 export type GroceryItem = Tables<'grocery_items'>
 export type GroceryList = Tables<'grocery_lists'>
 export type ActivityLog = Tables<'household_activity_logs'>
-export type HouseholdInvitation = Tables<'household_invitations'>
+/** Every column except code_hash, which the API does not expose. */
+export type HouseholdInvitation = Omit<Tables<'household_invitations'>, 'code_hash'>
 
 export type MemberProfile = Pick<Profile, 'id' | 'full_name' | 'email' | 'avatar_url'>
 

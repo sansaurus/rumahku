@@ -29,7 +29,7 @@ households 1─* household_activity_logs
 | `profiles` | Public profile per auth user (auto-created by trigger on sign-up) | `id` = `auth.users.id`; `email` synced from auth; `full_name` |
 | `households` | A home | `name` (1–80), `description`, `currency` (default `MYR`), `timezone` (default `Asia/Kuala_Lumpur`), `created_by` |
 | `household_members` | Membership + role | `role household_role` (`owner`/`admin`/`member`), `color` (member colour), unique `(household_id, user_id)`, **one owner per household** (partial unique index) |
-| `household_invitations` | E-mail invitations | `email` (lower-cased), `role` (not owner), `status` (`pending`/`accepted`/`declined`/`revoked`), `expires_at` (14 days), one pending invite per e-mail per household |
+| `household_invitations` | E-mail invitations | `email` (lower-cased), `role` (not owner), `status` (`pending`/`accepted`/`declined`/`revoked`), `expires_at` (14 days), one pending invite per e-mail per household, `code_hash` (bcrypt hash of the one-time invite code — **not readable through the API**), `failed_attempts` (locks at 5) |
 | `grocery_lists` | Lists per household (default list auto-created) | `is_default` (one per household), unique `(id, household_id)` |
 | `grocery_items` | Shared grocery items | `name`, `quantity numeric(10,2) > 0`, `unit`, `category` (CHECK list), `notes`, `is_purchased`, `purchased_by/at`, `created_by`, `updated_by`; composite FK `(list_id, household_id)` guarantees the list belongs to the same household |
 | `household_activity_logs` | Activity feed | `actor_id`, `action` (`entity.verb`), `entity_type`, `entity_id`, `metadata jsonb` (includes `actor_name` snapshot) |
@@ -53,10 +53,12 @@ households 1─* household_activity_logs
 | Function | Who | What |
 | --- | --- | --- |
 | `create_household(name, description)` | any signed-in user | creates household, owner membership, default list, activity |
-| `invite_household_member(household, email, role, message)` | owner (any role) / admin (member only) | validates e-mail, rejects existing members and duplicates |
+| `invite_household_member(household, email, role, message)` | owner (any role) / admin (member only) | validates e-mail, rejects existing members and duplicates; returns `(invitation_id, code)` — the only time the plain code is available |
+| `regenerate_invitation_code(id)` | owner/admin | pending only; new code, old code stops working, attempts reset, expiry extended to ≥14 days |
 | `revoke_invitation(id)` | owner/admin | pending → revoked |
 | `get_my_invitations()` | signed-in user | pending, unexpired invitations for the user's **confirmed** e-mail, with household & inviter names |
-| `respond_to_invitation(id, accept)` | the invitee | e-mail must match & be confirmed; adds membership on accept |
+| `accept_invitation(id, code)` | the invitee | e-mail must match **and** the code must be right. Returns `{result:'joined',household_id}`, `{result:'invalid_code',attempts_left}` or `{result:'locked'}`; the 5th wrong code revokes the invitation (logged as `invitation.locked`) |
+| `decline_invitation(id)` | the invitee | e-mail must match; no code needed |
 | `update_member_role(member, role)` | owner | admin ↔ member |
 | `transfer_household_ownership(member)` | owner | target becomes owner, caller becomes admin |
 | `remove_household_member(member)` | owner (anyone but self) / admin (members) / self (leave, not owner) | |
@@ -68,8 +70,8 @@ Published tables: `households`, `grocery_items`, `household_members`, `household
 
 ## Tests
 
-- `supabase/tests/database/phase1_rls.test.sql` — 59 pgTAP assertions: isolation between households, anon denial, forged columns, invitation theft, unconfirmed e-mail, role rules, cascade delete.
-- `tests/integration/phase1.mjs` — 35 checks through the real API with three users, including Realtime delivery and Realtime isolation.
+- `supabase/tests/database/phase1_rls.test.sql` — 75 pgTAP assertions: isolation between households, anon denial, forged columns, invitation theft, unconfirmed e-mail, invite codes (wrong code, lock after 5, new code, hidden hash), role rules, cascade delete.
+- `tests/integration/phase1.mjs` — 38 checks through the real API with three users, including Realtime delivery and Realtime isolation.
 
 ## Planned tables (later phases)
 

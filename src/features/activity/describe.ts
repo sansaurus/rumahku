@@ -53,6 +53,13 @@ export function describeActivity(log: ActivityLog): ActivityDescription {
       return { icon: Mail, tone: 'accent', text: `invited ${m.email ?? 'someone'} as ${m.role ? roleLabels[m.role as 'admin' | 'member'].toLowerCase() : 'member'}` }
     case 'invitation.revoked':
       return { icon: MailX, tone: 'neutral', text: `cancelled the invitation for ${m.email ?? 'someone'}` }
+    case 'invitation.locked':
+      return {
+        icon: MailX,
+        tone: 'danger',
+        text: `The invitation for ${m.email ?? 'someone'} was locked after too many wrong codes`,
+        standalone: true,
+      }
     case 'invitation.declined':
       return { icon: MailX, tone: 'neutral', text: `${m.email ?? 'Someone'} declined the invitation`, standalone: true }
     case 'grocery_item.added':

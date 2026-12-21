@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Crown, LogOut, Mail, MoreHorizontal, Shield, ShieldOff, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Crown, KeyRound, LogOut, Mail, MoreHorizontal, Shield, ShieldOff, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import {
   Avatar,
@@ -12,12 +12,14 @@ import {
   ConfirmDialog,
   DropdownMenu,
   EmptyState,
+  Modal,
   SkeletonRows,
   useToast,
   type DropdownItem,
 } from '@/components/ui'
 import { useAuth } from '@/features/auth/auth-context'
-import { fetchHouseholdInvitations, isExpired, revokeInvitation } from '@/features/invitations/api'
+import { fetchHouseholdInvitations, isExpired, isLocked, regenerateInvitationCode, revokeInvitation } from '@/features/invitations/api'
+import { InviteCodePanel } from '@/features/invitations/InviteCodePanel'
 import { InviteMemberModal } from '@/features/invitations/InviteMemberModal'
 import { getErrorMessage } from '@/lib/errors'
 import { displayName, formatDate } from '@/lib/format'
@@ -33,6 +35,7 @@ type PendingAction =
   | { kind: 'leave'; member: HouseholdMember }
   | { kind: 'transfer'; member: HouseholdMember }
   | { kind: 'revoke'; invitation: HouseholdInvitation }
+  | { kind: 'newCode'; invitation: HouseholdInvitation }
 
 export function MembersPage() {
   const { user } = useAuth()
@@ -45,6 +48,7 @@ export function MembersPage() {
   const [invLoading, setInvLoading] = useState(true)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [busy, setBusy] = useState(false)
+  const [newCode, setNewCode] = useState<{ email: string; code: string } | null>(null)
 
   const loadInvitations = useCallback(async () => {
     if (!permissions.canInvite) {
@@ -104,6 +108,10 @@ export function MembersPage() {
         await revokeInvitation(pending.invitation.id)
         await loadInvitations()
         toast.success('Invitation cancelled')
+      } else if (pending.kind === 'newCode') {
+        const code = await regenerateInvitationCode(pending.invitation.id)
+        setNewCode({ email: pending.invitation.email, code })
+        await loadInvitations()
       }
       setPending(null)
     } catch (e) {
@@ -149,6 +157,12 @@ export function MembersPage() {
           title: 'Transfer ownership?',
           description: `${displayName(pending.member.profile)} will become the owner. You will become an admin and can no longer delete the household or manage roles.`,
           label: 'Transfer ownership',
+        }
+      case 'newCode':
+        return {
+          title: 'Make a new code?',
+          description: `The code you sent to ${pending.invitation.email} will stop working. Send them the new one.`,
+          label: 'Make new code',
         }
       case 'revoke':
         return { title: 'Cancel invitation?', description: `${pending.invitation.email} will no longer be able to join with this invitation.`, label: 'Cancel invitation' }
@@ -242,8 +256,29 @@ export function MembersPage() {
                   <ul className="divide-y divide-line">
                     {invitations.slice(0, 15).map((inv) => {
                       const expired = inv.status === 'pending' && isExpired(inv)
-                      const status = expired ? 'Expired' : { pending: 'Pending', accepted: 'Accepted', declined: 'Declined', revoked: 'Cancelled' }[inv.status]
-                      const tone = expired ? 'neutral' : inv.status === 'pending' ? 'accent' : inv.status === 'accepted' ? 'sage' : 'neutral'
+                      const locked = isLocked(inv)
+                      const status = expired
+                        ? 'Expired'
+                        : locked
+                          ? 'Locked'
+                          : { pending: 'Pending', accepted: 'Accepted', declined: 'Declined', revoked: 'Cancelled' }[inv.status]
+                      const tone = locked ? 'danger' : expired ? 'neutral' : inv.status === 'pending' ? 'accent' : inv.status === 'accepted' ? 'sage' : 'neutral'
+                      const invActions: DropdownItem[] = [
+                        {
+                          key: 'code',
+                          label: 'New code',
+                          description: 'If they lost the code',
+                          icon: <KeyRound />,
+                          onSelect: () => setPending({ kind: 'newCode', invitation: inv }),
+                        },
+                        {
+                          key: 'revoke',
+                          label: 'Cancel invitation',
+                          icon: <Trash2 />,
+                          tone: 'danger',
+                          onSelect: () => setPending({ kind: 'revoke', invitation: inv }),
+                        },
+                      ]
                       return (
                         <li key={inv.id} className="flex items-center gap-3 px-5 py-3">
                           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle text-muted">
@@ -254,13 +289,21 @@ export function MembersPage() {
                             <p className="text-meta">
                               {roleLabels[inv.role]} · sent {formatDate(inv.created_at)}
                               {inv.status === 'pending' && !expired && ` · expires ${formatDate(inv.expires_at)}`}
+                              {locked && ' · too many wrong codes'}
                             </p>
                           </div>
                           <Badge tone={tone}>{status}</Badge>
                           {inv.status === 'pending' && !expired ? (
-                            <Button variant="ghost" size="icon-sm" aria-label={`Cancel invitation for ${inv.email}`} title="Cancel invitation" onClick={() => setPending({ kind: 'revoke', invitation: inv })}>
-                              <Trash2 className="size-4" />
-                            </Button>
+                            <DropdownMenu
+                              width="w-56"
+                              label={`Actions for invitation to ${inv.email}`}
+                              items={invActions}
+                              trigger={({ toggle, ...aria }) => (
+                                <Button variant="ghost" size="icon-sm" onClick={toggle} {...aria} aria-label={`Actions for invitation to ${inv.email}`}>
+                                  <MoreHorizontal className="size-[18px]" />
+                                </Button>
+                              )}
+                            />
                           ) : (
                             <span className="w-8" aria-hidden />
                           )}
@@ -270,7 +313,7 @@ export function MembersPage() {
                   </ul>
                 )}
                 {openInvitations.length > 0 && (
-                  <p className="text-meta border-t border-line px-5 pt-3">Invitees join by signing in with the invited e-mail address and accepting.</p>
+                  <p className="text-meta border-t border-line px-5 pt-3">Invitees join by signing in with the invited e-mail address and entering their invite code.</p>
                 )}
               </CardBody>
             </Card>
@@ -295,12 +338,26 @@ export function MembersPage() {
       </div>
 
       <InviteMemberModal open={inviteOpen} onClose={() => setInviteOpen(false)} onInvited={loadInvitations} />
+      <Modal
+        open={!!newCode}
+        onClose={() => setNewCode(null)}
+        title="New invite code"
+        description={newCode ? `The old code no longer works. ${newCode.email} has 14 days to use this one.` : undefined}
+        icon={<KeyRound />}
+        footer={<Button onClick={() => setNewCode(null)}>Done</Button>}
+      >
+        {newCode && (
+          <div className="pb-2">
+            <InviteCodePanel email={newCode.email} code={newCode.code} householdName={active.name} />
+          </div>
+        )}
+      </Modal>
       <ConfirmDialog
         open={!!pending}
         title={confirmCopy.title}
         description={confirmCopy.description}
         confirmLabel={confirmCopy.label}
-        tone={pending?.kind === 'transfer' ? 'primary' : 'danger'}
+        tone={pending?.kind === 'transfer' || pending?.kind === 'newCode' ? 'primary' : 'danger'}
         loading={busy}
         onConfirm={runPending}
         onCancel={() => setPending(null)}

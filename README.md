@@ -91,13 +91,13 @@ Then point `.env` at `http://127.0.0.1:54321` and the publishable key printed by
    npx supabase db push
    ```
 
-   …or open **SQL Editor** in the dashboard and run each file in `supabase/migrations/` **in filename order** (0001 → 0004). The migrations only create new objects; they do not drop or alter existing tables.
+   …or open **SQL Editor** in the dashboard and run each file in `supabase/migrations/` **in filename order** (0001 → 0005). The migrations only create new objects; they do not drop or alter existing tables.
 
 2. **Auth → URL Configuration**
    - Site URL: your Netlify URL, e.g. `https://rumahku.netlify.app`
    - Redirect URLs: `https://rumahku.netlify.app/**` and `http://localhost:5173/**`
 
-3. **Auth → Providers → Email:** keep **Confirm email** enabled. Invitations are bound to a *confirmed* e-mail address, so this is part of the security model.
+3. **Auth → Providers → Email:** **Confirm email** may be on or off. Joining a household needs the invited e-mail address *and* the one-time invite code, so invitations stay safe even when sign-ups are not e-mail-verified. (With it off, password-reset e-mails are the only e-mails the app relies on.)
 
 4. **Realtime:** nothing to click — migration 0004 adds the tables to the `supabase_realtime` publication. You can verify under **Database → Publications**.
 
@@ -132,7 +132,7 @@ See [docs/DATABASE.md](docs/DATABASE.md) for tables, relationships and RLS polic
 - Household data is readable only by members of that household (`private.is_household_member`).
 - Privileged writes (create household, invite, accept, change role, remove member) go through `SECURITY DEFINER` functions that re-check the caller's role.
 - Column-level grants stop clients from forging `created_by`, `purchased_by`, roles, etc.
-- Invitations use no secret tokens: acceptance requires the signed-in user's **confirmed** e-mail to match.
+- Joining a household needs two things: signing in with the invited e-mail address **and** entering the one-time invite code (8 characters, shared by the inviter, e.g. on WhatsApp). Only a bcrypt hash of the code is stored and it is not readable through the API; 5 wrong codes lock the invitation, and owners/admins can issue a new code.
 - The frontend only ever holds the publishable key. `.env` files are git-ignored.
 
 ## Roadmap

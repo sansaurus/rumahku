@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(59);
+select plan(75);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: five users. dave has an unconfirmed e-mail.
@@ -24,6 +24,8 @@ values
 -- shared scratch space for ids created during the test
 create temp table ctx (k text primary key, v uuid);
 grant all on ctx to authenticated, anon;
+create temp table inv (k text primary key, id uuid, code text);
+grant all on inv to authenticated, anon;
 
 select is((select count(*)::int from public.profiles), 5, 'profiles are created automatically on sign-up');
 select is((select full_name from public.profiles where id = '00000000-0000-0000-0000-00000000000a'), 'Aisyah', 'full_name copied from sign-up metadata');
@@ -106,14 +108,20 @@ select throws_ok($$ select * from public.grocery_items $$, '42501', null, 'anon 
 select throws_ok($$ select * from public.households $$, '42501', null, 'anon cannot read households');
 select throws_ok($$ select * from public.profiles $$, '42501', null, 'anon cannot read profiles');
 select throws_ok($$ select public.create_household('Anon home') $$, '42501', null, 'anon cannot create households');
+select throws_ok($$ select public.accept_invitation(gen_random_uuid(), 'AAAAAAAA') $$, '42501', null, 'anon cannot try invite codes');
 
 -- ---------------------------------------------------------------------------
--- Invitations
+-- Invitations (e-mail match + one-time code)
 -- ---------------------------------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated","email":"aisyah@example.com"}', true);
-insert into ctx values ('invC', public.invite_household_member((select v from ctx where k = 'hA'), '  Chong@Example.com ', 'member', 'Welcome!'));
-insert into ctx values ('invD', public.invite_household_member((select v from ctx where k = 'hA'), 'dave@example.com', 'member'));
+insert into inv select 'C', invitation_id, code from public.invite_household_member((select v from ctx where k = 'hA'), '  Chong@Example.com ', 'member', 'Welcome!');
+insert into inv select 'D', invitation_id, code from public.invite_household_member((select v from ctx where k = 'hA'), 'dave@example.com', 'member');
+select matches((select code from inv where k = 'C'), '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$', 'inviting returns an 8-character code');
+select isnt((select code from inv where k = 'C'), (select code from inv where k = 'D'), 'every invitation gets its own code');
+select throws_ok(
+  $$ select code_hash from public.household_invitations $$,
+  '42501', null, 'the code hash cannot be read through the API');
 select throws_ok(
   $$ select public.invite_household_member((select v from ctx where k = 'hA'), 'chong@example.com') $$,
   '23505', null, 'duplicate pending invitation is rejected');
@@ -125,32 +133,60 @@ select throws_ok(
   '22023', null, 'invalid e-mail is rejected');
 select is((select count(*)::int from public.household_invitations where household_id = (select v from ctx where k = 'hA')), 2, 'owner can list the household''s invitations');
 
--- Ben cannot see or accept Chong's invitation
+-- Ben cannot see or accept Chong's invitation, even with the right code
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated","email":"ben@example.com"}', true);
 select is((select count(*)::int from public.household_invitations), 0, 'non-admins of the household cannot read its invitations');
 select is((select count(*)::int from public.get_my_invitations()), 0, 'Ben has no invitations');
 select throws_ok(
-  $$ select public.respond_to_invitation((select v from ctx where k = 'invC'), true) $$,
-  'P0002', null, 'Ben cannot accept an invitation addressed to Chong');
+  $$ select public.accept_invitation((select id from inv where k = 'C'), (select code from inv where k = 'C')) $$,
+  'P0002', null, 'Ben cannot accept Chong''s invitation even with the code');
+select throws_ok(
+  $$ select public.regenerate_invitation_code((select id from inv where k = 'C')) $$,
+  'P0002', null, 'Ben cannot make a new code for Aisyah''s invitation');
 
 -- Dave (unconfirmed e-mail) cannot see or accept his invitation
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000d","role":"authenticated","email":"dave@example.com"}', true);
 select is((select count(*)::int from public.get_my_invitations()), 0, 'unconfirmed e-mail cannot see invitations');
 select throws_ok(
-  $$ select public.respond_to_invitation((select v from ctx where k = 'invD'), true) $$,
+  $$ select public.accept_invitation((select id from inv where k = 'D'), (select code from inv where k = 'D')) $$,
   'P0002', null, 'unconfirmed e-mail cannot accept invitations');
 
--- Chong sees and accepts
+-- Chong: wrong code, then the right one (any case, with a dash)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated","email":"chong@example.com"}', true);
 select is((select household_name from public.get_my_invitations()), 'Rumah Aisyah', 'Chong sees his invitation with the household name');
-select is(public.respond_to_invitation((select v from ctx where k = 'invC'), true), (select v from ctx where k = 'hA'), 'Chong accepts and joins');
+select is(public.accept_invitation((select id from inv where k = 'C'), 'WRONG-CODE'),
+  '{"result":"invalid_code","attempts_left":4}'::jsonb, 'a wrong code is refused');
+select is(public.accept_invitation((select id from inv where k = 'C'), ''),
+  '{"result":"invalid_code","attempts_left":3}'::jsonb, 'failed attempts are counted');
+select is((select count(*)::int from public.households), 0, 'a wrong code grants nothing');
+select is(public.accept_invitation((select id from inv where k = 'C'),
+    lower(substr((select code from inv where k = 'C'), 1, 4) || '-' || substr((select code from inv where k = 'C'), 5))),
+  jsonb_build_object('result', 'joined', 'household_id', (select v from ctx where k = 'hA')), 'Chong accepts with the code and joins');
 select throws_ok(
-  $$ select public.respond_to_invitation((select v from ctx where k = 'invC'), true) $$,
+  $$ select public.accept_invitation((select id from inv where k = 'C'), (select code from inv where k = 'C')) $$,
   '22023', null, 'an invitation cannot be used twice');
 select is((select count(*)::int from public.grocery_items where household_id = (select v from ctx where k = 'hA')), 1, 'Chong now sees the household groceries');
 select is((select count(*)::int from public.profiles where id = '00000000-0000-0000-0000-00000000000a'), 1, 'Chong can read co-member profiles');
 
--- Member permissions
+-- Ben guesses 5 times: the invitation locks
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated","email":"aisyah@example.com"}', true);
+insert into inv select 'B', invitation_id, code from public.invite_household_member((select v from ctx where k = 'hA'), 'ben@example.com');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated","email":"ben@example.com"}', true);
+do $$ begin for i in 1..4 loop perform public.accept_invitation((select id from inv where k = 'B'), 'AAAAAAAA'); end loop; end $$;
+select is(public.accept_invitation((select id from inv where k = 'B'), (select code from inv where k = 'C')),
+  '{"result":"locked"}'::jsonb, 'the 5th wrong code locks the invitation');
+select throws_ok(
+  $$ select public.accept_invitation((select id from inv where k = 'B'), (select code from inv where k = 'B')) $$,
+  '22023', null, 'a locked invitation cannot be accepted, even with the right code');
+select is((select count(*)::int from public.households where id = (select v from ctx where k = 'hA')), 0, 'Ben is still not a member');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated","email":"aisyah@example.com"}', true);
+select is((select status::text || '/' || failed_attempts from public.household_invitations where id = (select id from inv where k = 'B')), 'revoked/5', 'owner sees the invitation as locked');
+select throws_ok(
+  $$ select public.regenerate_invitation_code((select id from inv where k = 'B')) $$,
+  '22023', null, 'a locked invitation cannot get a new code');
+
+-- Member permissions (as Chong)
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated","email":"chong@example.com"}', true);
 select throws_ok(
   $$ select public.invite_household_member((select v from ctx where k = 'hA'), 'elly@example.com') $$,
   '42501', null, 'plain members cannot invite');
@@ -173,16 +209,22 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select throws_ok(
   $$ select public.invite_household_member((select v from ctx where k = 'hA'), 'elly@example.com', 'admin') $$,
   '42501', null, 'admins cannot invite admins');
-select lives_ok(
-  $$ select public.invite_household_member((select v from ctx where k = 'hA'), 'elly@example.com', 'member') $$,
-  'admins can invite members');
+insert into inv select 'E', invitation_id, code from public.invite_household_member((select v from ctx where k = 'hA'), 'elly@example.com', 'member');
+select is((select count(*)::int from inv where k = 'E'), 1, 'admins can invite members');
+insert into inv values ('E2', (select id from inv where k = 'E'), public.regenerate_invitation_code((select id from inv where k = 'E')));
+select isnt((select code from inv where k = 'E2'), (select code from inv where k = 'E'), 'admins can make a new code');
 select throws_ok(
   $$ select public.update_member_role((select id from public.household_members where user_id = '00000000-0000-0000-0000-00000000000a'), 'member') $$,
   '42501', null, 'admins cannot change roles');
 
 -- Elly declines
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000e","role":"authenticated","email":"elly@example.com"}', true);
-select is(public.respond_to_invitation((select id from public.get_my_invitations() limit 1), false), null::uuid, 'Elly can decline');
+select is(public.accept_invitation((select id from inv where k = 'E'), (select code from inv where k = 'E')),
+  '{"result":"invalid_code","attempts_left":4}'::jsonb, 'the old code stops working after a new one is made');
+select lives_ok($$ select public.decline_invitation((select id from inv where k = 'E')) $$, 'Elly can decline without a code');
+select throws_ok(
+  $$ select public.accept_invitation((select id from inv where k = 'E'), (select code from inv where k = 'E2')) $$,
+  '22023', null, 'a declined invitation cannot be accepted');
 select is((select count(*)::int from public.households), 0, 'declining does not grant access');
 
 -- Owner cannot leave; admin can leave
@@ -202,7 +244,7 @@ select is((select count(*)::int from public.grocery_items), 0, 'after leaving, g
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated","email":"aisyah@example.com"}', true);
 select ok(
   (select array_agg(distinct action) from public.household_activity_logs where household_id = (select v from ctx where k = 'hA'))
-    @> array['household.created','grocery_item.added','grocery_item.purchased','invitation.sent','member.joined','member.role_changed','member.left'],
+    @> array['household.created','grocery_item.added','grocery_item.purchased','invitation.sent','invitation.locked','invitation.declined','member.joined','member.role_changed','member.left'],
   'activity log records household events');
 select is(
   (select metadata ->> 'actor_name' from public.household_activity_logs where action = 'member.joined' limit 1),
