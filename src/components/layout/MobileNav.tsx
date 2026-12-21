@@ -12,6 +12,7 @@ export function MobileNav({ onOpenMenu, onQuickAdd }: { onOpenMenu: () => void; 
   return (
     <nav
       aria-label="Mobile navigation"
+      data-menu-avoid
       className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:hidden"
     >
       <div className="mx-auto flex h-16 max-w-lg items-stretch px-2">

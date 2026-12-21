@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '@/lib/cn'
 
 export interface DropdownItem {
@@ -23,18 +24,73 @@ interface DropdownMenuProps {
   label?: string
 }
 
-/** Lightweight accessible menu: click/Enter to open, arrows to move, Esc to close. */
+const GAP = 8 // between the trigger and the menu
+const EDGE = 8 // keep this far from the screen edges
+
+/**
+ * Lightweight accessible menu: click/Enter to open, arrows to move, Esc to close.
+ * The menu is drawn in a layer on top of the page (a portal), so a card or list
+ * with overflow-hidden can't cut it off. It opens below the trigger, or above it
+ * when there isn't room below, and always stays on screen.
+ */
 export function DropdownMenu({ trigger, items = [], header, footer, align = 'end', width = 'w-56', children, label }: DropdownMenuProps) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const id = useId()
   const menuId = `${id}-menu`
+  const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', top: 0, left: 0, visibility: 'hidden' })
+
+  const place = useCallback(() => {
+    const trigger = rootRef.current?.getBoundingClientRect()
+    const menu = menuRef.current
+    if (!trigger || !menu) return
+    const vw = document.documentElement.clientWidth
+    const vh = window.innerHeight
+    // Don't open over a bar fixed to the bottom of the screen (the phone tab bar).
+    let floor = vh
+    document.querySelectorAll<HTMLElement>('[data-menu-avoid]').forEach((el) => {
+      const r = el.getBoundingClientRect()
+      if (r.height > 0 && r.top > trigger.bottom) floor = Math.min(floor, r.top)
+    })
+    const w = Math.min(menu.offsetWidth, vw - EDGE * 2)
+    const h = menu.scrollHeight
+    const below = floor - trigger.bottom - GAP - EDGE
+    const above = trigger.top - GAP - EDGE
+    const up = h > below && above > below
+    const room = Math.max(120, up ? above : below)
+    let left = align === 'end' ? trigger.right - w : trigger.left
+    left = Math.max(EDGE, Math.min(left, vw - w - EDGE))
+    setStyle({
+      position: 'fixed',
+      left,
+      maxWidth: vw - EDGE * 2,
+      maxHeight: room,
+      ...(up ? { bottom: vh - trigger.top + GAP } : { top: trigger.bottom + GAP }),
+      transformOrigin: `${align === 'end' ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`,
+    })
+  }, [align])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setStyle((s) => ({ ...s, visibility: 'hidden' }))
+      return
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, place])
 
   useEffect(() => {
     if (!open) return
     function onPointer(e: PointerEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+      const t = e.target as Node
+      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return
+      setOpen(false)
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -61,17 +117,14 @@ export function DropdownMenu({ trigger, items = [], header, footer, align = 'end
   return (
     <div ref={rootRef} className="relative">
       {trigger({ open, toggle: () => setOpen((o) => !o), id, 'aria-expanded': open, 'aria-haspopup': 'menu', 'aria-controls': menuId })}
-      {open && (
+      {open && createPortal(
         <div
           ref={menuRef}
           id={menuId}
           role="menu"
           aria-label={label}
-          className={cn(
-            'absolute z-40 mt-2 animate-pop-in overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-pop',
-            align === 'end' ? 'right-0' : 'left-0',
-            width,
-          )}
+          style={style}
+          className={cn('z-[55] animate-pop-in overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1.5 shadow-pop', width)}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('[data-close-menu]')) setOpen(false)
           }}
@@ -103,7 +156,8 @@ export function DropdownMenu({ trigger, items = [], header, footer, align = 'end
           ))}
           {children}
           {footer}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
