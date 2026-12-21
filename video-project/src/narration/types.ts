@@ -22,6 +22,8 @@ export interface NarrationFile {
   env: number[]
   /** silent stretches [start, end] in seconds */
   silences: [number, number][]
+  /** syllable beats heard in the recording (s), used to time subtitles */
+  beats?: number[]
   /** waveform peaks for the manager's display */
   peaks: number[]
   /** line ids this file was analysed for, in order */
@@ -32,8 +34,14 @@ export interface LineSlice {
   slot: SlotId
   start: number
   end: number
-  /** 'pause' = boundary found at a real pause; 'estimated' = no clear pause, placed by text length */
-  confidence: 'pause' | 'estimated'
+  /**
+   * 'pause' = split at a clear pause; 'estimated' = no clear pause, placed by the
+   * syllable count (listen and nudge if needed); 'checked' = placed by hand or
+   * checked word by word against the recording.
+   */
+  confidence: 'pause' | 'estimated' | 'checked'
+  /** start time (s, in the file) of each word of the line, when checked word by word; subtitles then switch exactly on the words */
+  words?: number[]
 }
 
 /** src/data/narration-settings.json — your timing adjustments (edit here or in the manager). */

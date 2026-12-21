@@ -9,7 +9,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { NarrationSettings, SlotId } from '../../src/narration/types'
-import { importRecording, PUBLIC, readSettings, reanalyse, readData, removeRecording, SLOTS, state, writeSettings } from './lib/store'
+import { importCombined, importRecording, PUBLIC, readSettings, reanalyse, readData, removeRecording, SLOTS, state, writeSettings } from './lib/store'
 
 const PORT = Number(process.env.PORT ?? 3344)
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -80,6 +80,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname.startsWith('/audio/narration/')) return serveAudio(req, res, decodeURIComponent(url.pathname.slice(1)))
     if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, state())
+    if (req.method === 'POST' && url.pathname.startsWith('/api/combined/')) {
+      const slots = decodeURIComponent(url.pathname.split('/')[3] ?? '').split('+') as SlotId[]
+      const name = decodeURIComponent(String(req.headers['x-filename'] ?? 'narration.mp3')).replace(/[\\/]/g, '_').slice(0, 160)
+      const results = await importCombined(slots, await readBody(req, MAX_UPLOAD), name)
+      return send(res, 200, { ok: true, results, state: state() })
+    }
     if (url.pathname.startsWith('/api/recording/') && !SLOTS.includes(slot)) return send(res, 400, { error: `Unknown scene "${slot}"` })
     if (req.method === 'POST' && url.pathname.startsWith('/api/recording/')) {
       const name = decodeURIComponent(String(req.headers['x-filename'] ?? 'narration.mp3')).replace(/[\\/]/g, '_').slice(0, 160)

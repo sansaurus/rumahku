@@ -6,13 +6,13 @@
 
 1. Open Speechma, choose **Malay (Malaysia)** and the voice **Syafiq**.
 2. For each scene below, copy the text in the box and paste it into Speechma. Paste only the box — headings or numbers would be read aloud.
-3. Keep the blank lines between lines: they give the pauses the video uses to match each line.
+3. Paste the text exactly as it is (blank lines included). Speechma usually runs the lines together with almost no pause; that is fine, because the Narration Manager splits them by their syllables, and the video adds a short pause between lines.
 4. Speed: normal, or a little slower (about 0.9–0.95) for a more mature delivery. Pitch: normal or slightly lower, if Speechma offers it.
 5. Download the MP3 (e.g. name it `1-intro.mp3`) and upload it to that scene in the Narration Manager (`npm run narration`), or send it to Claude to import.
 
 > Other characters: **MAMA**'s and **AIMAN**'s lines are also read by Syafiq (Ayah telling the story), so they are included below. You can switch this in the Narration Manager.
 
-> You can also make **one MP3 for the whole script** (last section) if Speechma's character limit allows. One MP3 per scene is easier to fix later.
+> You can also put **several scenes in one MP3** (for example Babak 4 + 5: upload it under "Several scenes in one MP3"), or make **one MP3 for the whole script** (last section). One MP3 per scene is easiest to fix later.
 
 ## 1. Babak 1 — Pembuka (hook)  `(intro)`
 

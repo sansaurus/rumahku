@@ -1,6 +1,9 @@
 // Reads and writes the narration files on disk. Used by the Narration Manager UI and the CLI.
+import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GAP_SECONDS, NARRATOR, SCENES, SPEAKER_LABEL, spoken, type SceneId } from '../../../src/data/script'
@@ -8,6 +11,8 @@ import { buildTimeline, isVoicedLine, lineAudio } from '../../../src/data/timeli
 import type { NarrationData, NarrationSettings, SlotId } from '../../../src/narration/types'
 import { align } from './align'
 import { analyse, decode } from './audio'
+
+const require = createRequire(import.meta.url)
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 export const PUBLIC = path.join(ROOT, 'public')
@@ -87,6 +92,7 @@ async function analyseSlot(slot: SlotId, file: string, originalName: string, upl
     duration: Math.round(feats.duration * 1000) / 1000,
     env: feats.env,
     silences: feats.silences,
+    beats: feats.nuclei.map((t) => Math.round(t * 100) / 100),
     peaks: feats.peaks,
     lineIds: lines.map((l) => l.id),
   }
@@ -98,6 +104,49 @@ async function analyseSlot(slot: SlotId, file: string, originalName: string, upl
   }
   writeData(data)
   return { slot, lines: aligned, speech: [feats.speechStart, feats.speechEnd], pauses: feats.silences.length }
+}
+
+/**
+ * One MP3 that holds several scenes in a row (e.g. demo + conclusion): finds the
+ * breaks between the scenes, cuts it into one MP3 per scene, and imports each.
+ */
+export async function importCombined(slots: SlotId[], bytes: Buffer, originalName: string) {
+  const order = SCENES.map((s) => s.id as SlotId)
+  if (slots.length < 2 || slots.some((s) => !order.includes(s))) throw new Error(`Choose two or more scenes from: ${order.join(', ')}`)
+  const idx = slots.map((s) => order.indexOf(s))
+  if (idx.some((v, i) => i > 0 && v !== idx[i - 1] + 1)) throw new Error('The scenes in one MP3 must follow each other in the script, e.g. demo+conclusion.')
+  const ext = path.extname(originalName).toLowerCase() || '.mp3'
+  if (!ACCEPTED.includes(ext)) throw new Error(`Please upload an MP3 (got ${ext}).`)
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'narration-'))
+  try {
+    const src = path.join(tmp, `combined${ext}`)
+    fs.writeFileSync(src, bytes)
+    const feats = analyse(await decode(src))
+    const settings = readSettings()
+    const groups = slots.map((s) => slotLines(s, settings))
+    const aligned = align(feats, groups.flat().map((l) => ({ id: l.id, text: l.text })))
+    // cut half-way between the last line of a scene and the first line of the next
+    const cuts = [0]
+    let k = 0
+    for (let g = 0; g < groups.length - 1; g++) {
+      k += groups[g].length
+      cuts.push((aligned[k - 1].end + aligned[k].start) / 2)
+    }
+    cuts.push(feats.duration)
+    const cli = path.join(path.dirname(require.resolve('@remotion/cli/package.json')), 'remotion-cli.js')
+    const base = path.basename(originalName, path.extname(originalName))
+    const results = []
+    for (let g = 0; g < slots.length; g++) {
+      const out = path.join(tmp, `${slots[g]}.mp3`)
+      const r = spawnSync(process.execPath, [cli, 'ffmpeg', '-v', 'error', '-y', '-i', src, '-ss', cuts[g].toFixed(3), '-to', cuts[g + 1].toFixed(3), '-c:a', 'libmp3lame', '-b:a', '192k', out])
+      if (r.status !== 0) throw new Error(`Could not cut the ${slots[g]} part: ${r.stderr.toString().trim().split('\n').pop()}`)
+      const { result } = await importRecording(slots[g], fs.readFileSync(out), `${base} (${slots[g]} part).mp3`)
+      results.push({ ...result, from: cuts[g], to: cuts[g + 1] })
+    }
+    return results
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 }
 
 /** Re-runs the split for a slot (after changing which lines are voiced). */

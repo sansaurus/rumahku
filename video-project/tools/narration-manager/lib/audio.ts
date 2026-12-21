@@ -38,56 +38,109 @@ function percentile(values: number[], p: number) {
   return s[Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))))]
 }
 
+export interface Dip {
+  /** centre of the dip (s) */
+  t: number
+  /** quiet stretch around it (s); s === e for a dip that never goes quiet */
+  s: number
+  e: number
+  /** how far the level drops below the speech on either side (dB) */
+  depth: number
+}
+
 export interface Features {
   duration: number
   /** speech starts/ends (seconds) */
   speechStart: number
   speechEnd: number
-  /** silent stretches inside the speech, [start, end] seconds, at least 0.12 s long */
+  /** quiet stretches inside the speech, [start, end] seconds, at least 50 ms long */
   silences: [number, number][]
+  /** every place the level dips between words: candidate cut points */
+  dips: Dip[]
+  /** syllable beats (s): loudness peaks, roughly one per syllable */
+  nuclei: number[]
   /** loudness 0..1 at 30 fps for lip-sync */
   env: number[]
   /** waveform peaks for display */
   peaks: number[]
 }
 
-/** Finds speech and pauses using a 10 ms loudness track with an adaptive threshold. */
 export function analyse(x: Float32Array): Features {
   const hop = SR / 100
-  const db: number[] = []
+  const pow: number[] = []
   for (let i = 0; i + hop <= x.length; i += hop) {
     let s = 0
     for (let j = i; j < i + hop; j++) s += x[j] * x[j]
-    db.push(10 * Math.log10(s / hop + 1e-12))
+    pow.push(s / hop)
   }
-  const floor = percentile(db, 8)
+  const smoothDb = (w: number) => pow.map((_, i) => {
+    let s = 0
+    let n = 0
+    for (let k = i - (w >> 1); k <= i + (w >> 1); k++) if (k >= 0 && k < pow.length) { s += pow[k]; n++ }
+    return 10 * Math.log10(s / n + 1e-12)
+  })
+  const db = smoothDb(3) // 30 ms
+  const slow = smoothDb(5) // 50 ms, for syllable beats
+  const H = db.length
+  // Levels are taken relative to the loud part of the speech, so files with
+  // no real silence (Speechma joins sentences tightly) are measured correctly.
   const peak = percentile(db, 99)
-  const thr = Math.min(peak - 8, Math.max(floor + 12, peak - 38))
-  const voiced = db.map((v) => v > thr)
-  // bridge tiny holes (< 60 ms) inside words
-  for (let i = 1; i < voiced.length - 1; i++) {
-    if (!voiced[i]) {
-      let j = i
-      while (j < voiced.length && !voiced[j]) j++
-      if (j - i < 6 && i > 0 && j < voiced.length) for (let k = i; k < j; k++) voiced[k] = true
-      i = j
-    }
-  }
-  const first = voiced.indexOf(true)
-  const last = voiced.lastIndexOf(true)
+  const quiet = peak - 30
+  const speech = peak - 35
+  const first = db.findIndex((v) => v > speech)
+  let last = H - 1
+  while (last > 0 && db[last] <= speech) last--
   const duration = x.length / SR
+
   const silences: [number, number][] = []
+  const dips: Dip[] = []
   if (first >= 0) {
-    let i = first
-    while (i <= last) {
-      if (!voiced[i]) {
+    for (let i = first; i <= last; ) {
+      if (db[i] < quiet) {
         let j = i
-        while (j <= last && !voiced[j]) j++
-        if (j - i >= 12) silences.push([i / 100, j / 100])
+        while (j <= last && db[j] < quiet) j++
+        if (j - i >= 5) silences.push([i / 100, j / 100])
         i = j
       } else i++
     }
+    const maxIn = (a: number, b: number) => { let m = -Infinity; for (let k = Math.max(0, a); k <= Math.min(H - 1, b); k++) m = Math.max(m, db[k]); return m }
+    // every quiet stretch is a candidate; its depth is measured against the speech just outside it
+    for (const [a, b] of silences) {
+      const i0 = Math.round(a * 100)
+      const i1 = Math.round(b * 100)
+      let lo = Infinity
+      for (let k = i0; k < i1; k++) lo = Math.min(lo, db[k])
+      dips.push({ t: (a + b) / 2, s: a, e: b, depth: Math.min(maxIn(i0 - 25, i0), maxIn(i1, i1 + 25)) - lo })
+    }
+    // and every dip between words that doesn't go quiet
+    for (let i = first + 3; i <= last - 3; i++) {
+      if (db[i] < quiet) continue
+      let isMin = true
+      for (let k = i - 6; k <= i + 6 && isMin; k++) if (k !== i && k >= 0 && k < H && (db[k] < db[i] || (db[k] === db[i] && k < i))) isMin = false
+      if (!isMin) continue
+      const depth = Math.min(maxIn(i - 25, i), maxIn(i, i + 25)) - db[i]
+      if (depth >= 6) dips.push({ t: i / 100, s: i / 100, e: i / 100, depth })
+    }
+    dips.sort((p, q) => p.t - q.t)
   }
+
+  // syllable beats: prominent loudness peaks, at least 80 ms apart
+  const nuclei: number[] = []
+  if (first >= 0) {
+    for (let i = first + 1; i < last; i++) {
+      if (!(slow[i] >= slow[i - 1] && slow[i] > slow[i + 1] && slow[i] > peak - 22)) continue
+      let lm = slow[i]
+      for (let k = i - 1; k >= Math.max(0, i - 25) && slow[k] <= slow[i]; k--) lm = Math.min(lm, slow[k])
+      let rm = slow[i]
+      for (let k = i + 1; k <= Math.min(H - 1, i + 25) && slow[k] <= slow[i]; k++) rm = Math.min(rm, slow[k])
+      if (slow[i] - Math.max(lm, rm) < 3) continue
+      const prev = nuclei[nuclei.length - 1]
+      if (prev !== undefined && i - prev * 100 < 8) {
+        if (slow[i] > slow[Math.round(prev * 100)]) nuclei[nuclei.length - 1] = i / 100
+      } else nuclei.push(i / 100)
+    }
+  }
+
   // envelope at 30 fps, normalised to the loud part of the speech
   const per = SR / FPS
   const env: number[] = []
@@ -109,8 +162,10 @@ export function analyse(x: Float32Array): Features {
   return {
     duration,
     speechStart: first >= 0 ? first / 100 : 0,
-    speechEnd: last >= 0 ? (last + 1) / 100 : duration,
+    speechEnd: first >= 0 ? (last + 1) / 100 : duration,
     silences,
+    dips,
+    nuclei,
     env: smooth.map((v) => Math.round(Math.min(1, v) * 100) / 100),
     peaks,
   }

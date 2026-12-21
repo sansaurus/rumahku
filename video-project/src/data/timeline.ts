@@ -4,6 +4,7 @@
 import narrationData from './narration.json'
 import settingsData from './narration-settings.json'
 import { GAP_SECONDS, SCENES, spoken, type Line, type SceneDef, type SceneId } from './script'
+import { syllableTime, textSyllables } from '../narration/syllables'
 import type { NarrationData, NarrationSettings } from '../narration/types'
 
 export const FPS = 30
@@ -63,7 +64,7 @@ export interface TimedScene extends Omit<SceneDef, 'lines'> {
 }
 
 /** Where a line's audio lives, after your trim adjustments. */
-export function lineAudio(line: Line, n: NarrationData = narration, s: NarrationSettings = settings): (AudioSlice & { env: number[]; silences: [number, number][] }) | undefined {
+export function lineAudio(line: Line, n: NarrationData = narration, s: NarrationSettings = settings): (AudioSlice & { env: number[]; silences: [number, number][]; beats: number[]; words?: number[] }) | undefined {
   if (!isVoicedLine(line, s)) return undefined
   const slice = n.lines[line.id]
   const file = slice && n.files[slice.slot]
@@ -73,7 +74,7 @@ export function lineAudio(line: Line, n: NarrationData = narration, s: Narration
   const end = Math.min(file.duration, slice.end + (t.trimEnd ?? 0))
   if (end - start < 0.15) return undefined
   const f0 = Math.floor(start * FPS)
-  return { src: file.file, start, end, env: file.env.slice(f0, f0 + Math.ceil((end - start) * FPS) + 1), silences: file.silences.filter(([a, b]) => a > start && b < end) }
+  return { src: file.file, start, end, env: file.env.slice(f0, f0 + Math.ceil((end - start) * FPS) + 1), silences: file.silences.filter(([a, b]) => a > start && b < end), beats: (file.beats ?? []).filter((t) => t > start && t < end).map((t) => t - start), words: slice.words?.map((t) => t - start) }
 }
 
 const MAX_CHUNK = 44
@@ -91,9 +92,15 @@ export function splitChunks(text: string): string[] {
     const soft = /[,…]$|\.\.\.$/.test(w)
     const rest = spoken(words.slice(i + 1).join(' ')).length
     if (i === words.length - 1) break
-    if ((sentenceEnd && len(cur) >= 14 && rest >= 10) || (soft && len(cur) >= 26 && rest >= 12) || len(cur) + spoken(words[i + 1]).length + 1 > MAX_CHUNK) {
+    if ((sentenceEnd && len(cur) >= 14 && rest >= 10) || (soft && len(cur) >= 26 && rest >= 12)) {
       chunks.push(cur.join(' '))
       cur = []
+    } else if (len(cur) + spoken(words[i + 1]).length + 1 > MAX_CHUNK) {
+      // full: break here, but don't leave a lonely word for the last chunk;
+      // hand it the last word of this one instead
+      const keep = rest < 14 && cur.length > 1 && len(cur.slice(0, -1)) >= 14 ? cur.length - 1 : cur.length
+      chunks.push(cur.slice(0, keep).join(' '))
+      cur = cur.slice(keep)
     }
   }
   if (cur.length) chunks.push(cur.join(' '))
@@ -101,18 +108,31 @@ export function splitChunks(text: string): string[] {
 }
 
 /** Times each chunk by its share of characters, snapped to real pauses in the audio when close. */
-function timeChunks(text: string, frames: number, pauses: number[]): Chunk[] {
+export function timeChunks(text: string, frames: number, pauses: number[], beats: number[] = [], words?: number[]): Chunk[] {
   const parts = splitChunks(text)
-  const weights = parts.map((p) => spoken(p).length + 4)
-  const total = weights.reduce((a, b) => a + b, 0)
+  const nWords = text.split(/\s+/).filter(Boolean).length
+  const known = words && words.length === nWords ? words : undefined
+  let w = 0
+  const syl = parts.map((p) => textSyllables(spoken(p)))
+  const K = syl.reduce((a, b) => a + b, 0)
+  const dur = frames / FPS
   const bounds = [0]
-  let acc = 0
+  let k = 0
   for (let i = 0; i < parts.length - 1; i++) {
-    acc += weights[i]
-    let b = (acc / total) * frames
-    const near = pauses.map((p) => p * FPS).filter((p) => Math.abs(p - b) < 0.7 * FPS).sort((x, y) => Math.abs(x - b) - Math.abs(y - b))[0]
-    if (near !== undefined) b = near
-    bounds.push(Math.round(Math.max(bounds[bounds.length - 1] + 12, b)))
+    k += syl[i]
+    w += parts[i].split(/\s+/).filter(Boolean).length
+    let b: number
+    if (known) {
+      // word timings checked against the recording: switch just before the next phrase's first word
+      b = (known[w] - 0.04) * FPS
+    } else {
+      // where the voice reaches this syllable: follows the beats heard in the recording
+      b = syllableTime(k, K, beats, 0, dur) * FPS
+      // a real pause close by is where the phrase actually ends
+      const near = pauses.map((p) => p * FPS).filter((p) => Math.abs(p - b) < 0.35 * FPS).sort((x, y) => Math.abs(x - b) - Math.abs(y - b))[0]
+      if (near !== undefined) b = near
+    }
+    bounds.push(Math.round(Math.min(frames - 12, Math.max(bounds[bounds.length - 1] + 12, b))))
   }
   bounds.push(frames)
   return parts.map((p, i) => ({ text: p, from: bounds[i], frames: Math.max(1, bounds[i + 1] - bounds[i]) }))
@@ -134,7 +154,7 @@ export function buildTimeline(n: NarrationData = narration, s: NarrationSettings
       const a = lineAudio(line, n, s)
       const frames = Math.max(sec(0.6), a ? Math.ceil((a.end - a.start) * FPS) : sec(estimateSeconds(line)))
       const pauses = a ? a.silences.map(([x, y]) => (x + y) / 2 - a.start) : []
-      const t: TimedLine = { ...line, from: from + local, local, frames, audio: a && { src: a.src, start: a.start, end: a.end }, env: a?.env, chunks: timeChunks(line.text, frames, pauses) }
+      const t: TimedLine = { ...line, from: from + local, local, frames, audio: a && { src: a.src, start: a.start, end: a.end }, env: a?.env, chunks: timeChunks(line.text, frames, pauses, a?.beats ?? [], a?.words) }
       local += frames + (i < scene.lines.length - 1 ? sec(gap) : 0)
       return t
     })

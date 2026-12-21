@@ -54,8 +54,8 @@
   <section class="card">
     <h2>How it works</h2>
     <ol class="steps">
-      <li>Copy a scene's text below and paste it into <b>Speechma</b> with the voice <b>Syafiq</b> (Malay, Malaysia). Keep the blank lines — they become the pauses between lines.</li>
-      <li>Download the MP3 and upload it to the same scene here. It's split into lines automatically.</li>
+      <li>Copy a scene's text below and paste it into <b>Speechma</b> with the voice <b>Syafiq</b> (Malay, Malaysia).</li>
+      <li>Download the MP3 and upload it to the same scene here (or several scenes at once, further down). It's split into lines automatically, even when Speechma runs the lines together.</li>
       <li>Listen, check each line, and nudge timing if needed. Changes save into the project and the video follows them (<code>npm run studio</code> to preview, <code>npm run render</code> to export).</li>
     </ol>
     <div class="row" style="margin-top:12px">
@@ -66,6 +66,12 @@
     <p class="muted" id="summary"></p>
   </section>
   <div id="scenes"></div>
+  <section class="card" id="combined-card">
+    <h2>Several scenes in one MP3</h2>
+    <p class="muted">Recorded two or more scenes in a row (for example Babak 4 + Babak 5)? Tick them and upload the MP3. It's cut at the scene breaks and each part goes to its own scene above.</p>
+    <div class="row" id="combined-scenes"></div>
+    <div class="row" style="margin-top:10px"><label class="btn primary">Upload combined MP3<input type="file" accept=".mp3,audio/mpeg,.wav,.m4a" hidden id="combined-file"></label></div>
+  </section>
   <section class="card" id="all-card"></section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -91,7 +97,7 @@ function slotCard(slot, title, text, file, lines, scene) {
   const id = `slot-${slot}`
   const lineRows = (lines || []).map((l) => {
     const st = S.settings.lines[l.id] || {}
-    const tag = !l.voiced ? '<span class="tag off">subtitle only</span>' : !l.slice ? '<span class="tag off">no audio</span>' : l.slice.slot !== slot ? `<span class="tag off">from ${esc(l.slice.slot)}</span>` : l.slice.confidence === 'pause' ? '<span class="tag ok">pause found</span>' : '<span class="tag est">estimated – check</span>'
+    const tag = !l.voiced ? '<span class="tag off">subtitle only</span>' : !l.slice ? '<span class="tag off">no audio</span>' : l.slice.slot !== slot ? `<span class="tag off">from ${esc(l.slice.slot)}</span>` : l.slice.confidence === 'checked' ? '<span class="tag ok">checked ✓</span>' : l.slice.confidence === 'pause' ? '<span class="tag ok">pause found</span>' : '<span class="tag est">estimated – check</span>'
     const playable = l.audio && l.slice && (slot === 'all' ? l.slice.slot === 'all' : l.slice.slot === slot)
     return `<tr data-line="${l.id}">
       <td><b>${l.id}</b><br><span class="muted">${l.speaker}</span></td>
@@ -157,16 +163,32 @@ function render() {
   $('#scenes').innerHTML = S.scenes.map((s, i) => slotCard(s.id, `${i + 1}. ${s.title}`, s.speechmaText, S.files[s.id], s.lines, s)).join('<div style="height:18px"></div>')
   $('#all-card').outerHTML = slotCard('all', 'Whole script in one MP3 (optional)', S.allText, S.files.all, S.files.all ? S.scenes.flatMap((s) => s.lines).filter((l) => l.slice && l.slice.slot === 'all') : null, null).replace('<section class="card"', '<section class="card" id="all-card"')
   S.slots.forEach(drawWave)
+  const box = $('#combined-scenes')
+  if (!box.children.length) box.innerHTML = S.scenes.map((sc, i) => `<label><input type="checkbox" value="${sc.id}" ${i >= 3 ? 'checked' : ''}> ${i + 1}. ${esc(sc.title)}</label>`).join('')
+}
+
+async function uploadCombined(file) {
+  const slots = [...document.querySelectorAll('#combined-scenes input:checked')].map((i) => i.value)
+  if (slots.length < 2) return toast('Tick at least two scenes that follow each other.', true)
+  if (!/\.(mp3|wav|m4a)$/i.test(file.name)) return toast('Please choose an MP3 file.', true)
+  toast(`Uploading ${file.name}…`)
+  try {
+    const j = await api(`/api/combined/${slots.join('+')}`, { method: 'POST', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
+    S = j.state; render()
+    const est = j.results.flatMap((r) => r.lines).filter((l) => l.confidence === 'estimated').length
+    toast(`Split into ${j.results.map((r) => r.slot).join(' + ')}.` + (est ? ` ${est} line break(s) were estimated — please check them.` : ''), !!est)
+  } catch (e) { toast(e.message, true) }
 }
 
 async function upload(slot, file) {
   if (!file) return
+  if (hasChecked(slot) && !confirm('Some lines in the current recording were checked word by word. Replacing it starts again with the automatic split. Continue?')) return render()
   if (!/\.(mp3|wav|m4a)$/i.test(file.name)) return toast('Please choose an MP3 file.', true)
   toast(`Uploading ${file.name}…`)
   try {
     const j = await api(`/api/recording/${slot}`, { method: 'POST', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
     S = j.state; render()
-    const est = j.result.lines.filter((l) => l.confidence !== 'pause').length
+    const est = j.result.lines.filter((l) => l.confidence === 'estimated').length
     toast(est ? `Uploaded. ${est} line boundary(ies) were estimated — please check them.` : `Uploaded and split into ${j.result.lines.length} lines.`, !!est)
   } catch (e) { toast(e.message, true) }
 }
@@ -191,12 +213,13 @@ async function saveSettings(extra) {
   try { const j = await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }); S = j.state; render(); toast('Saved.') } catch (e) { toast(e.message, true) }
 }
 
+const hasChecked = (slot) => S.scenes.flatMap((s) => s.lines).some((l) => l.slice && l.slice.slot === slot && l.slice.confidence === 'checked')
 let stopAt = null
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return
   if (b.dataset.copy) { const slot = b.dataset.copy; const text = slot === 'all' ? S.allText : S.scenes.find((s) => s.id === slot).speechmaText; try { await navigator.clipboard.writeText(text); toast('Copied — paste it into Speechma.') } catch { b.closest('details').querySelector('textarea').select(); toast('Press Ctrl/⌘+C to copy.') } }
   if (b.dataset.remove) { if (!confirm('Remove this narration MP3 from the project?')) return; try { const j = await api(`/api/recording/${b.dataset.remove}`, { method: 'DELETE' }); S = j.state; render(); toast('Removed.') } catch (err) { toast(err.message, true) } }
-  if (b.dataset.reanalyse) { try { const j = await api(`/api/reanalyse/${b.dataset.reanalyse}`, { method: 'POST' }); S = j.state; render(); toast('Split again.') } catch (err) { toast(err.message, true) } }
+  if (b.dataset.reanalyse) { if (hasChecked(b.dataset.reanalyse) && !confirm('Some lines in this recording were checked word by word. Splitting again replaces them with the automatic split. Continue?')) return; try { const j = await api(`/api/reanalyse/${b.dataset.reanalyse}`, { method: 'POST' }); S = j.state; render(); toast('Split again.') } catch (err) { toast(err.message, true) } }
   if (b.dataset.save) saveSettings()
   if (b.dataset.play) {
     const l = S.scenes.flatMap((s) => s.lines).find((x) => x.id === b.dataset.play)
@@ -208,6 +231,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('timeupdate', (e) => { if (stopAt && e.target === stopAt.audio && e.target.currentTime >= stopAt.end) { e.target.pause(); stopAt = null } }, true)
 document.addEventListener('change', (e) => {
   if (e.target.dataset.file) upload(e.target.dataset.file, e.target.files[0])
+  if (e.target.id === 'combined-file' && e.target.files[0]) { uploadCombined(e.target.files[0]); e.target.value = '' }
   if (e.target.name === 'other') { if (confirm('This changes which lines your Speechma MP3s should contain. Uploaded files will be split again. Continue?')) saveSettings({ otherCharacters: e.target.value }); else render() }
 })
 document.addEventListener('dragover', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over') } })
