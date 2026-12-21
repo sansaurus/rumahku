@@ -1,6 +1,6 @@
 # RumahKu promo video (Remotion)
 
-A 1080×1920, 30 fps, about 2:30–2:55 hand-drawn scrapbook explainer for RumahKu, narrated in Bahasa Melayu by **AYAH**, voiced with **Speechma's Syafiq** voice (Malay, Malaysia). It's a separate project from the app: nothing here is imported by, or changes, the RumahKu web app.
+A 1080×1920, 30 fps, about 2:30–2:55 hand-drawn scrapbook explainer for RumahKu, set to an **original soundtrack** with on-screen Malay captions. A Bahasa Melayu voice-over by **AYAH** (Speechma's Syafiq voice) is also wired in and can be switched back on (`VOICEOVER` in `src/Video.tsx`). It's a separate project from the app: nothing here is imported by, or changes, the RumahKu web app.
 
 See **STORYBOARD.md** for the scene-by-scene plan, and **SPEECHMA_SCRIPT.md** for the narration text to paste into Speechma.
 
@@ -43,7 +43,8 @@ Other commands:
 - `npm run narration:import -- demo+conclusion ~/Downloads/demo__conclusion.mp3`: one MP3 holding several scenes in a row; it's cut at the scene breaks and each part goes to its scene.
 - `npm run stills -- d1@0.9 p3@0.5`: renders half-size frames at a point in a line.
 - `npm run textures`: regenerates the paper textures.
-- `npm run music`: regenerates the music bed and SFX.
+- `npm run soundtrack`: composes the soundtrack again to fit the current scene timings (`scripts/make_soundtrack.py`). Run it after the timing changes.
+- `npm run music`: regenerates the quiet music bed (used with the voice-over) and SFX.
 
 ## Narration with Speechma (free, offline after download)
 
@@ -85,7 +86,8 @@ If Remotion cannot download its own headless Chrome, set `REMOTION_BROWSER` to a
 
 ## Assets and licences
 
-- **Narration:** your Speechma (Syafiq) recordings.
+- **Soundtrack:** composed and synthesised in code for this project (`scripts/make_soundtrack.py`): no samples, no third-party or copyrighted music.
+- **Narration (optional, off by default):** your Speechma (Syafiq) recordings.
 - **Screenshots:** the real RumahKu app with demo data. **Logo:** the app's own SVG.
 - **Characters, props, textures, music and SFX:** made for this project (code-generated), with no third-party art or audio.
 - **Fonts (SIL Open Font License):** Caveat, Patrick Hand, Gochi Hand, Permanent Marker, Archivo Black, Anton, Plus Jakarta Sans (the app's font).

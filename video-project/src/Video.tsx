@@ -16,6 +16,13 @@ const TAG_COLOR = { ayah: '#ffffff', mama: '#fbe0c4', aiman: '#dbe9fb' }
 
 const ENDING_FRAMES = Math.round(3.2 * FPS)
 
+/**
+ * false: no voice-over; the original soundtrack (public/audio/music/soundtrack.mp3, made by
+ * `npm run soundtrack` to fit the scene timings) carries the video and the captions tell the story.
+ * true: the Speechma narration plays with the quiet music bed under it.
+ */
+const VOICEOVER = false
+
 /** Music sits low and dips further while someone is talking; it hands over to the ending chord. */
 function musicVolume(f: number) {
   const talking = ALL_LINES.some((l) => f >= l.from - 6 && f < l.from + l.frames + 6)
@@ -53,7 +60,7 @@ export function RumahKuPromo() {
         <PaperTransition key={s.id} at={s.from} variant={i === 2 ? 'page' : 'tear'} />
       ))}
       {/* narration: each line is a slice of an uploaded Speechma MP3 (src/data/narration.json) */}
-      {ALL_LINES.filter((l) => l.audio).map((l) => (
+      {VOICEOVER && ALL_LINES.filter((l) => l.audio).map((l) => (
         <Sequence key={l.id} from={l.from} durationInFrames={l.frames} layout="none" name={`narration ${l.id}`}>
           <Audio
             src={staticFile(l.audio!.src)}
@@ -63,11 +70,18 @@ export function RumahKuPromo() {
           />
         </Sequence>
       ))}
-      {/* music bed (long, original) fades out; the closing chord lands at the very end */}
-      <Audio src={staticFile('audio/music/bed.mp3')} volume={musicVolume} />
-      <Sequence from={Math.max(0, TOTAL_FRAMES - ENDING_FRAMES)} layout="none" name="music ending">
-        <Audio src={staticFile('audio/music/ending.wav')} volume={0.2} />
-      </Sequence>
+      {VOICEOVER ? (
+        <>
+          {/* music bed (long, original) fades out; the closing chord lands at the very end */}
+          <Audio src={staticFile('audio/music/bed.mp3')} volume={musicVolume} />
+          <Sequence from={Math.max(0, TOTAL_FRAMES - ENDING_FRAMES)} layout="none" name="music ending">
+            <Audio src={staticFile('audio/music/ending.wav')} volume={0.2} />
+          </Sequence>
+        </>
+      ) : (
+        // original soundtrack, composed to the scene timings (sections change with the scenes)
+        <Audio src={staticFile('audio/music/soundtrack.mp3')} volume={0.8} />
+      )}
     </AbsoluteFill>
   )
 }
