@@ -80,33 +80,40 @@ export function SpeakerTag({ label, color = C.white, style }: { label: string; c
 
 /**
  * The top caption card: cream card, thick navy border, hard offset shadow.
- * Words appear in step with the narration.
+ * Shows the spoken line in chunks timed to the narration; words appear in step
+ * with the voice inside each chunk.
  */
-export function CaptionCard({ text, speaker, start, frames, tagColor }: { text: string; speaker: string; start: number; frames: number; tagColor?: string }) {
+export function CaptionCard({ chunks, speaker, start, frames, tagColor }: { chunks: { text: string; from: number; frames: number }[]; speaker: string; start: number; frames: number; tagColor?: string }) {
   const frame = useCurrentFrame()
   const t = frame - start
   const enter = pop(frame, start, { damping: 14, stiffness: 180 })
   const exit = interpolate(t, [frames + 2, frames + 9], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-  const list = words(text)
+  const idx = Math.max(0, chunks.findIndex((c, i) => t < c.from + c.frames || i === chunks.length - 1))
+  const chunk = chunks[idx]
+  const ct = t - chunk.from
+  const list = words(chunk.text)
   const realWords = list.filter((x) => x.w.trim()).length
-  // words lead the voice slightly so reading is comfortable
-  const shownWords = Math.ceil(interpolate(t, [0, Math.max(1, frames * 0.78)], [1, realWords], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }))
+  const span = Math.max(1, chunk.frames * 0.8)
+  // a short page-flip of the text when the chunk changes
+  const swap = idx === 0 ? 1 : interpolate(ct, [0, 5], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   let n = 0
   return (
     <div style={{ position: 'absolute', left: 70, right: 70, top: 150, transform: `translateY(${(1 - enter) * -40}px) scale(${0.9 + enter * 0.1}) rotate(${-0.6 + Math.sin(start) * 0.6}deg)`, opacity: Math.min(enter * 1.4, exit), transformOrigin: 'top center' }}>
-      <div style={{ background: C.cream, border: `6px solid ${C.ink}`, borderRadius: 14, boxShadow: `10px 10px 0 ${C.ink}`, padding: '42px 38px 34px', fontFamily: F.bold, fontSize: 50, lineHeight: 1.18, letterSpacing: 1.2, color: C.ink, textAlign: 'center', textTransform: 'uppercase' }}>
-        {list.map((x, i) => {
-          if (!x.w.trim()) return <span key={i}>{x.w}</span>
-          n++
-          const on = n <= shownWords
-          const wf = frame - start - ((n - 1) / Math.max(1, realWords)) * frames * 0.78
-          const s = on ? interpolate(wf, [0, 5], [0.6, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0
-          return (
-            <span key={i} style={{ display: 'inline-block', opacity: on ? 1 : 0, transform: `scale(${s})` }}>
-              {x.parts.map((pt, j) => <span key={j} style={{ color: pt.color ?? C.ink }}>{pt.text}</span>)}
-            </span>
-          )
-        })}
+      <div style={{ background: C.cream, border: `6px solid ${C.ink}`, borderRadius: 14, boxShadow: `10px 10px 0 ${C.ink}`, padding: '42px 38px 34px', fontFamily: F.bold, fontSize: 52, lineHeight: 1.18, letterSpacing: 1.2, color: C.ink, textAlign: 'center', textTransform: 'uppercase', minHeight: 128 }}>
+        <div style={{ transform: `translateY(${(1 - swap) * 14}px)`, opacity: swap }}>
+          {list.map((x, i) => {
+            if (!x.w.trim()) return <span key={i}>{x.w}</span>
+            n++
+            const wf = ct - ((n - 1) / Math.max(1, realWords)) * span
+            const on = wf >= 0 || ct >= span
+            const s = on ? interpolate(wf, [0, 5], [0.6, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0
+            return (
+              <span key={i} style={{ display: 'inline-block', opacity: on ? 1 : 0, transform: `scale(${s})` }}>
+                {x.parts.map((pt, j) => <span key={j} style={{ color: pt.color ?? C.ink }}>{pt.text}</span>)}
+              </span>
+            )
+          })}
+        </div>
       </div>
       <SpeakerTag label={speaker} color={tagColor} style={{ left: -18, top: -30 }} />
     </div>

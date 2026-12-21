@@ -1,23 +1,46 @@
-// Builds frame-accurate timing for every scene and line from the script and
-// the measured voice files. Everything else reads timing from here.
-import voiceData from './voice.json'
-import { GAP_SECONDS, SCENES, type Line, type SceneDef } from './script'
+// Builds frame-accurate timing for every scene, line and subtitle chunk from the
+// script and the uploaded narration (Speechma MP3s). Everything else reads timing
+// from here. No external TTS service is involved.
+import narrationData from './narration.json'
+import settingsData from './narration-settings.json'
+import { GAP_SECONDS, SCENES, spoken, type Line, type SceneDef, type SceneId } from './script'
+import type { NarrationData, NarrationSettings } from '../narration/types'
 
 export const FPS = 30
 export const WIDTH = 1080
 export const HEIGHT = 1920
 
-interface VoiceEntry { duration: number; env: number[]; file: string }
-const voice = voiceData as unknown as Record<string, VoiceEntry>
+/** Narration never starts or ends closer than this to a scene transition (seconds). */
+export const TRANSITION_CLEARANCE = 0.55
+
+const narration = narrationData as unknown as NarrationData
+const settings = settingsData as unknown as NarrationSettings
 
 const sec = (s: number) => Math.round(s * FPS)
 
-/** Spoken length of a line in seconds (measured, or estimated from words). */
-export function lineSeconds(line: Line): number {
-  const v = voice[line.id]
-  if (v) return v.duration
-  const words = line.say.split(/\s+/).filter(Boolean).length
+/** Is this line meant to be spoken by the narrator voice? */
+export function isVoicedLine(line: Line, s: NarrationSettings = settings): boolean {
+  return line.speaker === 'ayah' || s.otherCharacters === 'voiced'
+}
+
+/** Rough spoken length when no audio exists yet. */
+export function estimateSeconds(line: Line): number {
+  const words = spoken(line.text).split(/\s+/).filter(Boolean).length
   return 0.45 + words / 2.35
+}
+
+export interface AudioSlice {
+  src: string
+  /** seconds into the file */
+  start: number
+  end: number
+}
+
+export interface Chunk {
+  text: string
+  /** frames from the line start */
+  from: number
+  frames: number
 }
 
 export interface TimedLine extends Line {
@@ -26,9 +49,11 @@ export interface TimedLine extends Line {
   /** start frame relative to its scene */
   local: number
   frames: number
-  hasVoice: boolean
-  voiceFile?: string
+  audio?: AudioSlice
+  /** mouth openness per frame of the line (from the audio), if any */
   env?: number[]
+  /** subtitle pieces, shown one after another */
+  chunks: Chunk[]
 }
 
 export interface TimedScene extends Omit<SceneDef, 'lines'> {
@@ -37,27 +62,92 @@ export interface TimedScene extends Omit<SceneDef, 'lines'> {
   lines: TimedLine[]
 }
 
-function build(): TimedScene[] {
+/** Where a line's audio lives, after your trim adjustments. */
+export function lineAudio(line: Line, n: NarrationData = narration, s: NarrationSettings = settings): (AudioSlice & { env: number[]; silences: [number, number][] }) | undefined {
+  if (!isVoicedLine(line, s)) return undefined
+  const slice = n.lines[line.id]
+  const file = slice && n.files[slice.slot]
+  if (!slice || !file) return undefined
+  const t = s.lines[line.id] ?? {}
+  const start = Math.max(0, slice.start + (t.trimStart ?? 0))
+  const end = Math.min(file.duration, slice.end + (t.trimEnd ?? 0))
+  if (end - start < 0.15) return undefined
+  const f0 = Math.floor(start * FPS)
+  return { src: file.file, start, end, env: file.env.slice(f0, f0 + Math.ceil((end - start) * FPS) + 1), silences: file.silences.filter(([a, b]) => a > start && b < end) }
+}
+
+const MAX_CHUNK = 44
+
+/** Splits subtitle text into readable pieces at sentence ends, then commas, then spaces. */
+export function splitChunks(text: string): string[] {
+  const words = text.split(/\s+/).filter(Boolean)
+  const chunks: string[] = []
+  let cur: string[] = []
+  const len = (ws: string[]) => spoken(ws.join(' ')).length
+  for (let i = 0; i < words.length; i++) {
+    cur.push(words[i])
+    const w = spoken(words[i])
+    const sentenceEnd = /[.!?]$/.test(w) && !/\.\.\.$/.test(w)
+    const soft = /[,…]$|\.\.\.$/.test(w)
+    const rest = spoken(words.slice(i + 1).join(' ')).length
+    if (i === words.length - 1) break
+    if ((sentenceEnd && len(cur) >= 14 && rest >= 10) || (soft && len(cur) >= 26 && rest >= 12) || len(cur) + spoken(words[i + 1]).length + 1 > MAX_CHUNK) {
+      chunks.push(cur.join(' '))
+      cur = []
+    }
+  }
+  if (cur.length) chunks.push(cur.join(' '))
+  return chunks
+}
+
+/** Times each chunk by its share of characters, snapped to real pauses in the audio when close. */
+function timeChunks(text: string, frames: number, pauses: number[]): Chunk[] {
+  const parts = splitChunks(text)
+  const weights = parts.map((p) => spoken(p).length + 4)
+  const total = weights.reduce((a, b) => a + b, 0)
+  const bounds = [0]
+  let acc = 0
+  for (let i = 0; i < parts.length - 1; i++) {
+    acc += weights[i]
+    let b = (acc / total) * frames
+    const near = pauses.map((p) => p * FPS).filter((p) => Math.abs(p - b) < 0.7 * FPS).sort((x, y) => Math.abs(x - b) - Math.abs(y - b))[0]
+    if (near !== undefined) b = near
+    bounds.push(Math.round(Math.max(bounds[bounds.length - 1] + 12, b)))
+  }
+  bounds.push(frames)
+  return parts.map((p, i) => ({ text: p, from: bounds[i], frames: Math.max(1, bounds[i + 1] - bounds[i]) }))
+}
+
+export function buildTimeline(n: NarrationData = narration, s: NarrationSettings = settings): TimedScene[] {
   let cursor = 0
-  return SCENES.map((scene) => {
+  return SCENES.map((scene, si) => {
     const from = cursor
-    let local = sec(scene.padStart)
+    const st = s.scenes[scene.id as SceneId] ?? {}
+    const first = si === 0
+    const last = si === SCENES.length - 1
+    const padStart = Math.max(st.padStart ?? scene.padStart, first ? 0.3 : TRANSITION_CLEARANCE)
+    const padEnd = Math.max(st.padEnd ?? scene.padEnd, last ? 1.5 : TRANSITION_CLEARANCE)
+    const gap = Math.max(0, st.gap ?? GAP_SECONDS)
+    let local = sec(padStart)
     const lines: TimedLine[] = scene.lines.map((line, i) => {
-      const frames = sec(lineSeconds(line))
-      const v = voice[line.id]
-      const t: TimedLine = { ...line, from: from + local, local, frames, hasVoice: !!v, voiceFile: v?.file, env: v?.env }
-      local += frames + (i < scene.lines.length - 1 ? sec(GAP_SECONDS) : 0)
+      local += sec(Math.max(0, s.lines[line.id]?.hold ?? 0))
+      const a = lineAudio(line, n, s)
+      const frames = Math.max(sec(0.6), a ? Math.ceil((a.end - a.start) * FPS) : sec(estimateSeconds(line)))
+      const pauses = a ? a.silences.map(([x, y]) => (x + y) / 2 - a.start) : []
+      const t: TimedLine = { ...line, from: from + local, local, frames, audio: a && { src: a.src, start: a.start, end: a.end }, env: a?.env, chunks: timeChunks(line.text, frames, pauses) }
+      local += frames + (i < scene.lines.length - 1 ? sec(gap) : 0)
       return t
     })
-    const frames = local + sec(scene.padEnd)
+    const frames = local + sec(padEnd)
     cursor += frames
     return { ...scene, from, frames, lines }
   })
 }
 
-export const TIMELINE = build()
+export const TIMELINE = buildTimeline()
 export const TOTAL_FRAMES = TIMELINE.reduce((n, s) => n + s.frames, 0)
 export const ALL_LINES = TIMELINE.flatMap((s) => s.lines)
+export const HAS_NARRATION = ALL_LINES.some((l) => l.audio)
 
 export function sceneTiming(id: TimedScene['id']): TimedScene {
   const s = TIMELINE.find((x) => x.id === id)

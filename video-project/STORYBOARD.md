@@ -1,7 +1,7 @@
 # RumahKu promo — storyboard
 
-Vertical 1080×1920, 30 fps, about 2:30. Hand-drawn scrapbook explainer narrated in Bahasa Melayu by **AYAH** (dad), with **MAMA** and **AIMAN** cutting in.
-The narration text lives in `src/data/script.ts`. Every timing below follows the voice clips (see `src/data/timeline.ts`).
+Vertical 1080×1920, 30 fps, about 2:30–2:55 (the length follows the recorded narration). Hand-drawn scrapbook explainer narrated in Bahasa Melayu by **AYAH** (dad), with **MAMA** and **AIMAN** cutting in.
+The narration text lives in `src/data/script.ts`. Every timing below follows the uploaded Speechma narration (see `src/data/timeline.ts`); the times shown are approximate.
 
 | # | Scene | Paper | Lines | What happens on screen |
 |---|-------|-------|-------|------------------------|
@@ -12,12 +12,13 @@ The narration text lives in `src/data/script.ts`. Every timing below follows the
 | 5 | **Conclusion** (2:10–2:30) | cream notebook | c1–c4 | Mama: "Ayah, bil TNB?" Ayah shows his phone: **DAH BAYAR ✓**. Checklist ticks itself: Kurang lupa · Kurang gaduh · Lebih masa untuk keluarga. RumahKu logo + "Urus rumah, sama-sama." + sticky with the web address. Both wave as the music resolves. |
 
 **Every scene:**
-- The top caption card (cream, thick navy border, hard shadow, speaker tag) shows the line being spoken. Words appear in step with the voice, and key words are red, blue or orange.
+- The top caption card (cream, thick navy border, hard shadow, speaker tag) shows the words being spoken, a short phrase at a time. Phrases change at the pauses in the narration, words pop in with the voice, and key words are red, blue or orange. The subtitle text is the narration text, so they always match.
 - Transitions are a torn navy sheet sweeping across, or a cream page turn.
 - Characters' lines "boil" (hand-drawn wobble), they blink, and their mouths follow the voice loudness.
 
 ## Audio
 
-- **Voice:** Google Cloud Text-to-Speech, ms-MY voices (Ayah, Mama, Aiman), one clip per line.
+- **Voice:** Speechma, voice **Syafiq**, Bahasa Melayu (Malaysia): one natural Malaysian male voice for AYAH (mature, warm, confident, conversational). By default Syafiq also reads Mama's and Aiman's short lines, as Ayah telling the story; they can be switched to subtitles only. The MP3s are made by hand on Speechma (free) and uploaded with the Narration Manager. No TTS API is used.
+- **Scene changes:** every line ends at least 0.55 s before a transition and starts at least 0.55 s after one, so the voice is never cut by a cut.
 - **Music:** original, synthesised by `scripts/make_audio.py` (ukulele-style plucks, bass, light percussion, glockenspiel). Kept low and dipped further under speech.
 - **SFX:** synthesised paper rustle, swoosh, page turn, pencil scribble, stamp, pop, tap, sparkle and notification ding. Each one is triggered by the element it belongs to.

@@ -1,8 +1,9 @@
-"""Original, procedurally synthesised music bed and sound effects (no samples, no third-party audio).
+"""Original, procedurally synthesised music bed, closing chord and sound effects
+(no samples, no third-party audio). The bed is long enough for any narration
+length; the video fades it out and places the closing chord at the very end.
 
-usage: python3 scripts/make_audio.py [duration_seconds]
+usage: python3 scripts/make_audio.py
 """
-import sys
 import wave
 from pathlib import Path
 
@@ -187,7 +188,7 @@ def music(total):
         R[s:e] += sig[: e - s] * gain * (1 + pan) * 0.5
 
     melody = [("E", 5), ("G", 5), ("A", 5), ("G", 5), ("E", 5), ("D", 5), ("C", 5), ("D", 5)]
-    end_bar = int((total - 2.4) / bar)
+    end_bar = nbars
     for b in range(min(nbars, end_bar)):
         root, tones = CHORDS[b % 4]
         t0 = b * bar
@@ -230,19 +231,33 @@ def music(total):
                 f = hz(name, octv + 1)
                 tone = (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * f * 3.9 * tt) * np.exp(-tt * 8)) * np.exp(-tt * 4)
                 add(tone, t0 + k * BEAT, pan=0.3, gain=0.14)
-    # final chord: C major, let ring
-    t_end = end_bar * bar
-    for i, (name, octv) in enumerate([("C", 3), ("G", 3), ("C", 4), ("E", 4), ("G", 4)]):
-        add(pluck(hz(name, octv), 3.0), t_end + i * 0.035, pan=-0.2 + i * 0.1, gain=0.45)
-    tt = t(2.6)
-    add(np.sin(2 * np.pi * hz("C", 2) * tt) * env(len(tt), 0.01, 2.4, 2), t_end, gain=0.5)
     # gentle overall lowpass for warmth
     L = onepole_lp(L, 9000)
     R = onepole_lp(R, 9000)
     write(ROOT / "music" / "bed.wav", np.stack([L, R], 1))
 
 
+def ending():
+    """Closing C-major chord that rings out (placed at the end of the video)."""
+    n = int(3.4 * SR)
+    L = np.zeros(n)
+    R = np.zeros(n)
+    for i, (name, octv) in enumerate([("C", 3), ("G", 3), ("C", 4), ("E", 4), ("G", 4)]):
+        sig = pluck(hz(name, octv), 3.2)
+        s = int(i * 0.035 * SR)
+        pan = -0.2 + i * 0.1
+        L[s : s + len(sig)] += sig[: n - s] * 0.45 * (1 - pan) * 0.5
+        R[s : s + len(sig)] += sig[: n - s] * 0.45 * (1 + pan) * 0.5
+    tt = t(3.0)
+    bass = np.sin(2 * np.pi * hz("C", 2) * tt) * env(len(tt), 0.01, 2.6, 2) * 0.5
+    L[: len(bass)] += bass * 0.5
+    R[: len(bass)] += bass * 0.5
+    fade = np.ones(n)
+    fade[-int(0.3 * SR):] = np.linspace(1, 0, int(0.3 * SR))
+    write(ROOT / "music" / "ending.wav", np.stack([L * fade, R * fade], 1))
+
+
 if __name__ == "__main__":
-    total = float(sys.argv[1]) if len(sys.argv) > 1 else 170
     sfx()
-    music(total)
+    music(240)
+    ending()

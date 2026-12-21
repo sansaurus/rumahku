@@ -2,19 +2,19 @@
   "name": "rumahku-promo-video",
   "private": true,
   "version": "1.0.0",
-  "description": "RumahKu promo video (Remotion) — hand-drawn scrapbook explainer, 1080x1920 @ 30fps",
+  "description": "RumahKu promo video (Remotion) — hand-drawn scrapbook explainer, 1080x1920 @ 30fps, narrated with Speechma (Syafiq)",
   "type": "module",
   "scripts": {
     "studio": "remotion studio",
     "textures": "python3 scripts/make_textures.py",
-    "music": "python3 scripts/make_audio.py $(npx tsx scripts/duration.ts)",
-    "tts": "node scripts/tts.mjs",
-    "analyze": "python3 scripts/analyze_voice.py",
-    "voice": "npm run tts && npm run analyze && npm run music",
+    "music": "python3 scripts/make_audio.py && remotion ffmpeg -y -v error -i public/audio/music/bed.wav -b:a 160k public/audio/music/bed.mp3 && rm public/audio/music/bed.wav",
     "stills": "tsx scripts/stills.ts",
     "render": "remotion render RumahKuPromo output/master.mp4 && npm run export",
     "typecheck": "tsc --noEmit",
-    "export": "ffmpeg -y -v error -i output/master.mp4 -vf scale=in_range=full:out_range=tv,format=yuv420p -c:v libx264 -preset slow -crf 20 -profile:v high -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 192k -movflags +faststart output/rumahku-promo.mp4"
+    "export": "remotion ffmpeg -y -v error -i output/master.mp4 -vf scale=in_range=full:out_range=tv,format=yuv420p -c:v libx264 -preset slow -crf 20 -profile:v high -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 192k -movflags +faststart output/rumahku-promo.mp4",
+    "narration": "tsx tools/narration-manager/server.ts",
+    "narration:import": "tsx tools/narration-manager/import.ts",
+    "narration:script": "tsx tools/narration-manager/export-script.ts"
   },
   "dependencies": {
     "@fontsource/anton": "5.3.1",
@@ -32,6 +32,7 @@
     "remotion": "4.0.550"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "@types/react": "19.2.2",
     "tsx": "4.20.6",
     "typescript": "5.9.3"

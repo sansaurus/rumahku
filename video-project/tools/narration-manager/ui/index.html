@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RumahKu · Narration Manager</title>
+<style>
+  :root { --sage:#789780; --dark:#365B46; --bg:#F8F8F4; --card:#fff; --accent:#E9A66A; --ink:#252B27; --muted:#858B86; --line:#E8EBE6; --red:#c4452f; --warn:#9a5d27; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--dark); color:#fff; padding:20px 28px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; opacity:.85; }
+  main { max-width:1100px; margin:0 auto; padding:24px 20px 80px; display:grid; gap:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+  h2 { margin:0 0 4px; font-size:18px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .grow { flex:1; }
+  button, .btn { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); padding:7px 14px; border-radius:9px; cursor:pointer; }
+  button.primary, .btn.primary { background:var(--dark); border-color:var(--dark); color:#fff; }
+  button.danger { color:var(--red); }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--sage); outline-offset:2px; }
+  textarea { width:100%; min-height:110px; font:14px/1.5 ui-monospace, Menlo, monospace; border:1px solid var(--line); border-radius:10px; padding:10px; background:#fbfbf8; resize:vertical; }
+  .drop { border:2px dashed #cbd9ce; border-radius:12px; padding:16px; text-align:center; background:#f3f6f3; }
+  .drop.over { background:#e5ece6; border-color:var(--sage); }
+  .file { display:grid; gap:8px; }
+  .fname { font-weight:600; word-break:break-all; }
+  audio { width:100%; }
+  canvas { width:100%; height:70px; display:block; background:#fbfbf8; border:1px solid var(--line); border-radius:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:6px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  td input { width:70px; font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; }
+  .ok { background:#e5ece6; color:var(--dark); }
+  .est { background:#fbe8d6; color:var(--warn); }
+  .off { background:#eee; color:#777; }
+  .scene-timing input { width:70px; }
+  .scene-timing label { font-size:13px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; display:none; max-width:90vw; }
+  .toast.err { background:var(--red); }
+  details summary { cursor:pointer; color:var(--dark); font-weight:600; }
+  .steps { margin:6px 0 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RumahKu · Narration Manager</h1>
+  <p id="narrator">Speechma · Syafiq · Bahasa Melayu (Malaysia)</p>
+</header>
+<main>
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>Copy a scene's text below and paste it into <b>Speechma</b> with the voice <b>Syafiq</b> (Malay, Malaysia). Keep the blank lines — they become the pauses between lines.</li>
+      <li>Download the MP3 and upload it to the same scene here. It's split into lines automatically.</li>
+      <li>Listen, check each line, and nudge timing if needed. Changes save into the project and the video follows them (<code>npm run studio</code> to preview, <code>npm run render</code> to export).</li>
+    </ol>
+    <div class="row" style="margin-top:12px">
+      <span><b>Mama &amp; Aiman lines:</b></span>
+      <label><input type="radio" name="other" value="voiced" /> Syafiq reads them too (Ayah telling the story)</label>
+      <label><input type="radio" name="other" value="textOnly" /> Subtitles only</label>
+    </div>
+    <p class="muted" id="summary"></p>
+  </section>
+  <div id="scenes"></div>
+  <section class="card" id="all-card"></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s)
+let S = null
+const fmt = (s) => (s == null ? '–' : (Math.round(s * 100) / 100).toFixed(2))
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.style.display = 'block'
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = 'none'), err ? 6000 : 2500)
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts); const j = await r.json()
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText)
+  return j
+}
+async function load() { S = await api('/api/state'); render() }
+
+function slotCard(slot, title, text, file, lines, scene) {
+  const id = `slot-${slot}`
+  const lineRows = (lines || []).map((l) => {
+    const st = S.settings.lines[l.id] || {}
+    const tag = !l.voiced ? '<span class="tag off">subtitle only</span>' : !l.slice ? '<span class="tag off">no audio</span>' : l.slice.slot !== slot ? `<span class="tag off">from ${esc(l.slice.slot)}</span>` : l.slice.confidence === 'pause' ? '<span class="tag ok">pause found</span>' : '<span class="tag est">estimated – check</span>'
+    const playable = l.audio && l.slice && (slot === 'all' ? l.slice.slot === 'all' : l.slice.slot === slot)
+    return `<tr data-line="${l.id}">
+      <td><b>${l.id}</b><br><span class="muted">${l.speaker}</span></td>
+      <td>${esc(l.text)}<br>${tag}</td>
+      <td>${l.audio ? `${fmt(l.audio.start)}–${fmt(l.audio.end)} s` : '–'}<br><span class="muted">in video ${mmss(l.at)} · ${fmt(l.seconds)} s</span></td>
+      <td>${playable ? `<button data-play="${l.id}" aria-label="Play line ${l.id}">▶ Play</button>` : ''}</td>
+      <td>${scene ? `<input type="number" step="0.05" data-k="trimStart" value="${st.trimStart ?? 0}" aria-label="${l.id} start nudge" title="Move the start cut (s)"></td>
+      <td><input type="number" step="0.05" data-k="trimEnd" value="${st.trimEnd ?? 0}" aria-label="${l.id} end nudge" title="Move the end cut (s)"></td>
+      <td><input type="number" step="0.1" min="0" data-k="hold" value="${st.hold ?? 0}" aria-label="${l.id} extra pause before" title="Extra pause before the line (s)">` : ''}</td>
+    </tr>`
+  }).join('')
+  const sc = scene ? (S.settings.scenes[slot] || {}) : null
+  return `
+    <section class="card" id="${id}" data-slot="${slot}">
+      <div class="row"><div class="grow"><h2>${esc(title)}</h2>
+      ${scene ? `<span class="muted">${mmss(scene.start)}–${mmss(scene.start + scene.seconds)} in the video · ${fmt(scene.seconds)} s</span>` : '<span class="muted">Optional: one MP3 with every scene. A scene MP3 always takes priority for its own lines.</span>'}</div></div>
+      <details ${file ? '' : 'open'} style="margin:10px 0">
+        <summary>Text to paste into Speechma</summary>
+        <textarea readonly aria-label="Speechma text for ${esc(title)}">${esc(text)}</textarea>
+        <div class="row"><button data-copy="${slot}">Copy text</button><span class="muted">${text.length} characters</span></div>
+      </details>
+      <div class="drop" data-drop="${slot}">
+        ${file ? `<div class="file">
+            <div class="row"><span>🎙️</span><span class="fname" data-filename>${esc(file.originalName)}</span><span class="muted">${fmt(file.duration)} s · uploaded ${new Date(file.uploadedAt).toLocaleString()}</span></div>
+            <audio controls preload="metadata" src="/${file.file}" data-audio="${slot}"></audio>
+            <canvas data-wave="${slot}" width="1000" height="70" aria-label="Waveform with line boundaries"></canvas>
+            <div class="row"><label class="btn">Replace MP3<input type="file" accept=".mp3,audio/mpeg,.wav,.m4a" hidden data-file="${slot}"></label>
+              <button class="danger" data-remove="${slot}">Remove</button>
+              <button data-reanalyse="${slot}">Split again</button></div>
+          </div>`
+        : `<p><b>Drop the Speechma MP3 here</b> or</p><label class="btn primary">Upload MP3<input type="file" accept=".mp3,audio/mpeg,.wav,.m4a" hidden data-file="${slot}"></label>`}
+      </div>
+      ${scene ? `<div class="row scene-timing" style="margin-top:12px">
+          <b>Scene timing</b>
+          <label>Pause before <input type="number" step="0.1" min="0" data-scene="padStart" value="${sc.padStart ?? scene.padStart}"> s</label>
+          <label>Pause after <input type="number" step="0.1" min="0" data-scene="padEnd" value="${sc.padEnd ?? scene.padEnd}"> s</label>
+          <label>Gap between lines <input type="number" step="0.05" min="0" data-scene="gap" value="${sc.gap ?? scene.gap}"> s</label>
+          <button class="primary" data-save="${slot}">Save timing</button>
+        </div>` : ''}
+      ${lineRows ? `<table style="margin-top:10px"><thead><tr><th>Line</th><th>Words</th><th>Audio</th><th></th>${scene ? '<th>Start nudge</th><th>End nudge</th><th>Pause before</th>' : '<th></th><th></th><th></th>'}</tr></thead><tbody>${lineRows}</tbody></table>` : ''}
+    </section>`
+}
+
+function drawWave(slot) {
+  const c = document.querySelector(`[data-wave="${slot}"]`); const f = S.files[slot]
+  if (!c || !f) return
+  const g = c.getContext('2d'); const W = c.width; const H = c.height
+  g.clearRect(0, 0, W, H)
+  const lines = (slot === 'all' ? S.scenes.flatMap((s) => s.lines) : S.scenes.find((s) => s.id === slot).lines).filter((l) => l.audio && l.slice && l.slice.slot === slot)
+  lines.forEach((l, i) => { g.fillStyle = i % 2 ? 'rgba(233,166,106,.18)' : 'rgba(120,151,128,.18)'; g.fillRect((l.audio.start / f.duration) * W, 0, ((l.audio.end - l.audio.start) / f.duration) * W, H) })
+  g.fillStyle = '#365B46'
+  f.peaks.forEach((p, i) => { const x = (i / f.peaks.length) * W; const h = Math.max(1, p * H * 0.9); g.fillRect(x, (H - h) / 2, Math.max(1, W / f.peaks.length), h) })
+  g.fillStyle = '#252B27'; g.font = '12px system-ui'
+  lines.forEach((l) => g.fillText(l.id, (l.audio.start / f.duration) * W + 3, 12))
+}
+
+function render() {
+  $('#narrator').textContent = `${S.narrator.provider} · ${S.narrator.voice} · ${S.narrator.language}`
+  document.querySelectorAll('input[name=other]').forEach((r) => (r.checked = r.value === S.settings.otherCharacters))
+  const voiced = S.scenes.flatMap((s) => s.lines).filter((l) => l.voiced)
+  const withAudio = voiced.filter((l) => l.audio).length
+  $('#summary').textContent = `Video length ${mmss(S.totalSeconds)} · ${withAudio} of ${voiced.length} narrated lines have audio${withAudio < voiced.length ? ' (the rest use estimated timing, shown as subtitles only)' : ''}.`
+  $('#scenes').innerHTML = S.scenes.map((s, i) => slotCard(s.id, `${i + 1}. ${s.title}`, s.speechmaText, S.files[s.id], s.lines, s)).join('<div style="height:18px"></div>')
+  $('#all-card').outerHTML = slotCard('all', 'Whole script in one MP3 (optional)', S.allText, S.files.all, S.files.all ? S.scenes.flatMap((s) => s.lines).filter((l) => l.slice && l.slice.slot === 'all') : null, null).replace('<section class="card"', '<section class="card" id="all-card"')
+  S.slots.forEach(drawWave)
+}
+
+async function upload(slot, file) {
+  if (!file) return
+  if (!/\.(mp3|wav|m4a)$/i.test(file.name)) return toast('Please choose an MP3 file.', true)
+  toast(`Uploading ${file.name}…`)
+  try {
+    const j = await api(`/api/recording/${slot}`, { method: 'POST', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
+    S = j.state; render()
+    const est = j.result.lines.filter((l) => l.confidence !== 'pause').length
+    toast(est ? `Uploaded. ${est} line boundary(ies) were estimated — please check them.` : `Uploaded and split into ${j.result.lines.length} lines.`, !!est)
+  } catch (e) { toast(e.message, true) }
+}
+
+async function saveSettings(extra) {
+  const settings = JSON.parse(JSON.stringify(S.settings))
+  document.querySelectorAll('[data-slot]').forEach((card) => {
+    const slot = card.dataset.slot
+    if (slot !== 'all') {
+      // keep only values that differ from the script's defaults, so later default changes still apply
+      const def = S.scenes.find((s) => s.id === slot)
+      const sc = {}; card.querySelectorAll('[data-scene]').forEach((i) => { const v = Number(i.value); if (i.value !== '' && Math.abs(v - def[i.dataset.scene]) > 1e-6) sc[i.dataset.scene] = v })
+      if (Object.keys(sc).length) settings.scenes[slot] = sc; else delete settings.scenes[slot]
+    }
+    card.querySelectorAll('tr[data-line]').forEach((tr) => {
+      const id = tr.dataset.line; const lt = {}
+      tr.querySelectorAll('[data-k]').forEach((i) => { if (i.value !== '') lt[i.dataset.k] = Number(i.value) })
+      if (Object.values(lt).some((v) => v !== 0)) settings.lines[id] = lt; else delete settings.lines[id]
+    })
+  })
+  Object.assign(settings, extra || {})
+  try { const j = await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }); S = j.state; render(); toast('Saved.') } catch (e) { toast(e.message, true) }
+}
+
+let stopAt = null
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.dataset.copy) { const slot = b.dataset.copy; const text = slot === 'all' ? S.allText : S.scenes.find((s) => s.id === slot).speechmaText; try { await navigator.clipboard.writeText(text); toast('Copied — paste it into Speechma.') } catch { b.closest('details').querySelector('textarea').select(); toast('Press Ctrl/⌘+C to copy.') } }
+  if (b.dataset.remove) { if (!confirm('Remove this narration MP3 from the project?')) return; try { const j = await api(`/api/recording/${b.dataset.remove}`, { method: 'DELETE' }); S = j.state; render(); toast('Removed.') } catch (err) { toast(err.message, true) } }
+  if (b.dataset.reanalyse) { try { const j = await api(`/api/reanalyse/${b.dataset.reanalyse}`, { method: 'POST' }); S = j.state; render(); toast('Split again.') } catch (err) { toast(err.message, true) } }
+  if (b.dataset.save) saveSettings()
+  if (b.dataset.play) {
+    const l = S.scenes.flatMap((s) => s.lines).find((x) => x.id === b.dataset.play)
+    const audio = document.querySelector(`[data-audio="${l.slice.slot}"]`)
+    document.querySelectorAll('audio').forEach((a) => a !== audio && a.pause())
+    audio.currentTime = l.audio.start; stopAt = { audio, end: l.audio.end }; audio.play()
+  }
+})
+document.addEventListener('timeupdate', (e) => { if (stopAt && e.target === stopAt.audio && e.target.currentTime >= stopAt.end) { e.target.pause(); stopAt = null } }, true)
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.file) upload(e.target.dataset.file, e.target.files[0])
+  if (e.target.name === 'other') { if (confirm('This changes which lines your Speechma MP3s should contain. Uploaded files will be split again. Continue?')) saveSettings({ otherCharacters: e.target.value }); else render() }
+})
+document.addEventListener('dragover', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over') } })
+document.addEventListener('dragleave', (e) => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over') })
+document.addEventListener('drop', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); upload(d.dataset.drop, e.dataTransfer.files[0]) } })
+load().catch((e) => toast(e.message, true))
+</script>
+</body>
+</html>

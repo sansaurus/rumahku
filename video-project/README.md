@@ -1,54 +1,72 @@
 # RumahKu promo video (Remotion)
 
-A 1080×1920, 30 fps, roughly 2:30 hand-drawn scrapbook explainer for RumahKu, narrated in Bahasa Melayu. It's a separate project from the app: nothing here is imported by, or changes, the RumahKu web app.
+A 1080×1920, 30 fps, about 2:30–2:55 hand-drawn scrapbook explainer for RumahKu, narrated in Bahasa Melayu by **AYAH**, voiced with **Speechma's Syafiq** voice (Malay, Malaysia). It's a separate project from the app: nothing here is imported by, or changes, the RumahKu web app.
 
-See **STORYBOARD.md** for the scene-by-scene plan.
+See **STORYBOARD.md** for the scene-by-scene plan, and **SPEECHMA_SCRIPT.md** for the narration text to paste into Speechma.
 
 ## Layout
 
 ```
 video-project/
 ├── src/
-│   ├── data/script.ts        ← narration + captions (edit words here)
-│   ├── data/timeline.ts      ← frame timing built from the voice clips
-│   ├── data/screens.json     ← real screenshots + positions of UI elements
-│   ├── data/voice.json       ← generated: clip lengths + lip-sync envelopes
-│   ├── components/           ← PaperBackground, CartoonCharacter, CaptionCard/DialogueBubble/StickyNote/Stamp,
-│   │                            HandwrittenText, AnimatedArrow/ScribbleCircle/MarkerHighlight, PhoneMockup,
-│   │                            PhotoCard, PaperTransition, LogoCard, Prop (hand-drawn illustrations)
-│   ├── scenes/               ← SceneIntro, SceneProblem, SceneAppIntro, SceneDemo, SceneConclusion
-│   ├── styles/theme.ts       ← colours + fonts
-│   └── Video.tsx             ← puts scenes, captions, transitions, voice and music together
+│   ├── data/script.ts                ← the narration = the subtitles (edit words here)
+│   ├── data/timeline.ts              ← frame timing, built from the uploaded narration
+│   ├── data/narration.json           ← generated on upload: which part of which MP3 is each line
+│   ├── data/narration-settings.json  ← your timing adjustments
+│   ├── data/screens.json             ← real screenshots + positions of UI elements
+│   ├── narration/types.ts            ← shapes of the two narration files
+│   ├── components/                   ← PaperBackground, CartoonCharacter, CaptionCard/DialogueBubble/StickyNote/Stamp,
+│   │                                    HandwrittenText, AnimatedArrow/ScribbleCircle/MarkerHighlight, PhoneMockup,
+│   │                                    PhotoCard, PaperTransition, LogoCard, Prop (hand-drawn illustrations)
+│   ├── scenes/                       ← SceneIntro, SceneProblem, SceneAppIntro, SceneDemo, SceneConclusion
+│   ├── styles/theme.ts               ← colours + fonts
+│   └── Video.tsx                     ← puts scenes, subtitles, transitions, narration and music together
+├── tools/narration-manager/          ← the Narration Manager (local web page + CLI)
+├── public/audio/narration/           ← your uploaded Speechma MP3s (kept in the project)
 ├── public/{images,textures,audio,fonts}
-├── scripts/                  ← textures, music/SFX, TTS, voice analysis, stills, screenshot tooling
-└── output/                   ← rendered MP4s
+├── scripts/                          ← textures, music/SFX, stills, screenshot tooling
+└── output/                           ← rendered MP4s
 ```
 
 ## Commands
 
 ```bash
 npm install
-npm run studio        # preview and scrub in the browser
-npm run voice         # Google TTS → measure clips → resize music (needs the key, see below)
+npm run narration     # Narration Manager → http://localhost:3344 (upload / replace / listen / adjust)
+npm run studio        # preview and scrub the video in the browser
 npm run render        # → output/rumahku-promo.mp4
 ```
 
 Other commands:
+- `npm run narration:script`: rewrites SPEECHMA_SCRIPT.md from `src/data/script.ts`.
+- `npm run narration:import -- intro ~/Downloads/1-intro.mp3`: imports an MP3 without the web page (`--remove intro` removes it). Slots: `intro`, `problem`, `appIntro`, `demo`, `conclusion`, or `all` for one MP3 of the whole script.
 - `npm run stills -- d1@0.9 p3@0.5`: renders half-size frames at a point in a line.
 - `npm run textures`: regenerates the paper textures.
 - `npm run music`: regenerates the music bed and SFX.
 
-### Narration (Google Cloud Text-to-Speech)
+## Narration with Speechma (free, offline after download)
 
-The key is never stored in this project. Provide it in one of two ways:
-- as the environment variable `GOOGLE_TTS_API_KEY`
-- through a network proxy that adds the `X-Goog-Api-Key` header for `texttospeech.googleapis.com`
+1. Open **SPEECHMA_SCRIPT.md** (or the Narration Manager, which shows the same text with a Copy button).
+2. On Speechma choose **Malay (Malaysia)** → **Syafiq**. Paste one scene's text, keep the blank lines between lines, and download the MP3. Repeat for the five scenes (or do the whole script as one MP3 if it fits).
+3. Run `npm run narration`, open http://localhost:3344 and upload each MP3 to its scene. It is split into lines at the pauses automatically. You can see the waveform, play the whole file or any single line, and:
+   - **Replace MP3** or **Remove** it at any time;
+   - nudge a line's start/end cut, or add a pause before a line;
+   - change a scene's pause before/after and the gap between lines;
+   - choose whether Mama's and Aiman's lines are read by Syafiq or shown as subtitles only.
+   A line marked **estimated – check** had no clear pause at its boundary: listen to it and nudge if needed.
+4. `npm run studio` to watch, `npm run render` to export.
 
-Voices are set in `scripts/tts.mjs`. Run `npm run tts -- --voices` to list the ms-MY voices on your account, and override them with the `VOICE_AYAH`, `VOICE_MAMA` and `VOICE_AIMAN` environment variables.
+Everything is stored in the project (`public/audio/narration/`, `src/data/narration*.json`), so the narration is still there when you reopen it, and the render needs no internet and no API key. Decoding uses the ffmpeg that ships with Remotion.
 
-Changed a line? Run `npm run voice`. Only changed lines are re-voiced, and the scene timing follows the new clip lengths automatically.
+How the sync works:
+- Each line plays its own slice of the MP3, and each scene is exactly as long as its lines plus pauses, so the animations, sticky notes, arrows and characters' mouths follow the real voice.
+- Subtitles are the narration text itself, shown a phrase at a time and switched at the pauses in the voice.
+- No line can sit under a scene transition: lines keep at least 0.55 s clear of every cut, so the voice is never cut off.
+- Scenes without an MP3 still render, using an estimated length from the word count, with subtitles only.
 
-Until voice clips exist, line lengths are estimated from word counts. The video still renders, with captions, music and SFX.
+Changed a line in `src/data/script.ts`? Run `npm run narration:script`, record that scene again on Speechma and replace its MP3.
+
+Please check Speechma's current terms for commercial use of its voices before publishing.
 
 ### Re-shooting app screenshots
 
@@ -64,6 +82,7 @@ If Remotion cannot download its own headless Chrome, set `REMOTION_BROWSER` to a
 
 ## Assets and licences
 
+- **Narration:** your Speechma (Syafiq) recordings.
 - **Screenshots:** the real RumahKu app with demo data. **Logo:** the app's own SVG.
 - **Characters, props, textures, music and SFX:** made for this project (code-generated), with no third-party art or audio.
 - **Fonts (SIL Open Font License):** Caveat, Patrick Hand, Gochi Hand, Permanent Marker, Archivo Black, Anton, Plus Jakarta Sans (the app's font).

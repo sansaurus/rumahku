@@ -14,12 +14,14 @@ import { SceneProblem } from './scenes/SceneProblem'
 const SCENE_COMPONENTS = { intro: SceneIntro, problem: SceneProblem, appIntro: SceneAppIntro, demo: SceneDemo, conclusion: SceneConclusion }
 const TAG_COLOR = { ayah: '#ffffff', mama: '#fbe0c4', aiman: '#dbe9fb' }
 
-/** Music sits low and dips further while someone is talking. */
+const ENDING_FRAMES = Math.round(3.2 * FPS)
+
+/** Music sits low and dips further while someone is talking; it hands over to the ending chord. */
 function musicVolume(f: number) {
   const talking = ALL_LINES.some((l) => f >= l.from - 6 && f < l.from + l.frames + 6)
   const base = talking ? 0.07 : 0.16
   const fadeIn = Math.min(1, f / 20)
-  const fadeOut = Math.min(1, (TOTAL_FRAMES - f) / (FPS * 2))
+  const fadeOut = Math.min(1, (TOTAL_FRAMES - ENDING_FRAMES + 12 - f) / 24)
   return base * fadeIn * Math.max(0, fadeOut)
 }
 
@@ -28,7 +30,7 @@ function Captions() {
   return (
     <>
       {ALL_LINES.filter((l) => frame >= l.from - 2 && frame < l.from + l.frames + 12).map((l) => (
-        <CaptionCard key={l.id} text={l.caption} speaker={SPEAKER_LABEL[l.speaker]} start={l.from} frames={l.frames} tagColor={TAG_COLOR[l.speaker]} />
+        <CaptionCard key={l.id} chunks={l.chunks} speaker={SPEAKER_LABEL[l.speaker]} start={l.from} frames={l.frames} tagColor={TAG_COLOR[l.speaker]} />
       ))}
     </>
   )
@@ -50,13 +52,22 @@ export function RumahKuPromo() {
       {TIMELINE.slice(1).map((s, i) => (
         <PaperTransition key={s.id} at={s.from} variant={i === 2 ? 'page' : 'tear'} />
       ))}
-      {/* narration */}
-      {ALL_LINES.filter((l) => l.hasVoice && l.voiceFile).map((l) => (
-        <Sequence key={l.id} from={l.from} durationInFrames={l.frames + 4} layout="none" name={`voice ${l.id}`}>
-          <Audio src={staticFile(l.voiceFile!)} volume={1} />
+      {/* narration: each line is a slice of an uploaded Speechma MP3 (src/data/narration.json) */}
+      {ALL_LINES.filter((l) => l.audio).map((l) => (
+        <Sequence key={l.id} from={l.from} durationInFrames={l.frames} layout="none" name={`narration ${l.id}`}>
+          <Audio
+            src={staticFile(l.audio!.src)}
+            trimBefore={Math.floor(l.audio!.start * FPS)}
+            trimAfter={Math.floor(l.audio!.start * FPS) + l.frames}
+            volume={(f) => Math.min(1, (f + 1) / 2, (l.frames - f) / 2)}
+          />
         </Sequence>
       ))}
-      <Audio src={staticFile('audio/music/bed.wav')} volume={musicVolume} />
+      {/* music bed (long, original) fades out; the closing chord lands at the very end */}
+      <Audio src={staticFile('audio/music/bed.mp3')} volume={musicVolume} />
+      <Sequence from={Math.max(0, TOTAL_FRAMES - ENDING_FRAMES)} layout="none" name="music ending">
+        <Audio src={staticFile('audio/music/ending.wav')} volume={0.2} />
+      </Sequence>
     </AbsoluteFill>
   )
 }
