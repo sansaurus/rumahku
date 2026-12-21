@@ -1,0 +1,366 @@
+{
+  "dashboard": {
+    "src": "images/screens/dashboard.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "chores": [
+        33,
+        289,
+        97,
+        20
+      ],
+      "bills": [
+        33,
+        439,
+        92,
+        20
+      ],
+      "expenses": [
+        218,
+        433,
+        105,
+        40
+      ],
+      "today": [
+        81,
+        599,
+        109,
+        22
+      ],
+      "bell": [
+        292,
+        12,
+        40,
+        40
+      ]
+    }
+  },
+  "dashboard-2": {
+    "src": "images/screens/dashboard-2.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "events": [
+        81,
+        90,
+        127,
+        22
+      ]
+    }
+  },
+  "groceries": {
+    "src": "images/screens/groceries.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "bawang": [
+        77,
+        524,
+        106,
+        23
+      ],
+      "telur": [
+        77,
+        721,
+        75,
+        23
+      ],
+      "live": [
+        16,
+        92,
+        55,
+        24
+      ],
+      "add": [
+        29,
+        300,
+        202,
+        44
+      ],
+      "shopping": [
+        16,
+        223,
+        166,
+        40
+      ]
+    }
+  },
+  "chores": {
+    "src": "images/screens/chores.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "sampah": [
+        77,
+        533,
+        107,
+        23
+      ],
+      "everyday": [
+        225,
+        564,
+        73,
+        16
+      ],
+      "high": [
+        192,
+        532,
+        47,
+        24
+      ],
+      "dueToday": [
+        152,
+        300,
+        85,
+        16
+      ]
+    }
+  },
+  "calendar": {
+    "src": "images/screens/calendar.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "title": [
+        189,
+        304,
+        131,
+        24
+      ]
+    }
+  },
+  "pantry": {
+    "src": "images/screens/pantry.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "expired": [
+        16,
+        497,
+        358,
+        16
+      ],
+      "soon": [
+        16,
+        608,
+        358,
+        16
+      ],
+      "sos": [
+        33,
+        534,
+        151,
+        23
+      ],
+      "stepper": [
+        282,
+        538,
+        32,
+        32
+      ]
+    }
+  },
+  "inventory": {
+    "src": "images/screens/inventory.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "total": [
+        152,
+        300,
+        85,
+        16
+      ],
+      "aircond": [
+        33,
+        837,
+        138,
+        22
+      ]
+    }
+  },
+  "inventory-detail": {
+    "src": "images/screens/inventory-detail.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "warranty": [
+        37,
+        572,
+        129,
+        24
+      ],
+      "until": [
+        37,
+        757,
+        168,
+        16
+      ]
+    }
+  },
+  "maintenance": {
+    "src": "images/screens/maintenance.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "servis": [
+        85,
+        479,
+        102,
+        23
+      ],
+      "dueSoon": [
+        152,
+        323,
+        85,
+        16
+      ],
+      "log": [
+        85,
+        555,
+        120,
+        32
+      ]
+    }
+  },
+  "bills": {
+    "src": "images/screens/bills.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "tnb": [
+        85,
+        478,
+        178,
+        23
+      ],
+      "markPaid": [
+        208,
+        547,
+        109,
+        32
+      ],
+      "due30": [
+        29,
+        300,
+        85,
+        16
+      ]
+    }
+  },
+  "expenses": {
+    "src": "images/screens/expenses.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "owed": [
+        276,
+        300,
+        85,
+        16
+      ],
+      "mydin": [
+        85,
+        494,
+        114,
+        23
+      ],
+      "share": [
+        152,
+        300,
+        85,
+        16
+      ]
+    }
+  },
+  "members": {
+    "src": "images/screens/members.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "invite": [
+        16,
+        188,
+        153,
+        40
+      ],
+      "members": [
+        81,
+        273,
+        221,
+        22
+      ]
+    }
+  },
+  "invite-code": {
+    "src": "images/screens/invite-code.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "dialog": [
+        0,
+        207,
+        390,
+        637
+      ]
+    }
+  },
+  "notifications": {
+    "src": "images/screens/notifications.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "panel": [
+        -9,
+        103,
+        330,
+        16
+      ],
+      "sos": [
+        39,
+        131,
+        274,
+        20
+      ],
+      "tnb": [
+        39,
+        239,
+        274,
+        20
+      ]
+    }
+  },
+  "groceries-siti": {
+    "src": "images/screens/groceries-siti.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "bawang": [
+        77,
+        524,
+        106,
+        23
+      ],
+      "live": [
+        16,
+        92,
+        55,
+        24
+      ]
+    }
+  },
+  "expenses-siti": {
+    "src": "images/screens/expenses-siti.png",
+    "width": 390,
+    "height": 844,
+    "boxes": {
+      "owed": [
+        276,
+        300,
+        85,
+        16
+      ]
+    }
+  }
+}
