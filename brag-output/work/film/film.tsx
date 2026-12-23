@@ -7,6 +7,7 @@ import { Avatar, Card } from '@/components/ui'
 import { AuthContext } from '@/features/auth/auth-context'
 import { GroceryItemRow } from '@/features/groceries/GroceryItemRow'
 import { HouseholdContext } from '@/features/households/household-context'
+import { L, LANG } from './lang'
 import { PEOPLE } from './people'
 
 export const FPS = 30
@@ -38,7 +39,7 @@ let relay: Array<{ to: Phone; table: string; event: string; row: any }> = []
 const deliver = () => { relay.forEach((r) => film(r.to).emit(r.table, r.event, structuredClone(r.row))); relay = [] }
 
 // scene 3 beats
-const TYPE = '2 L milk', T0 = 13 * B, ADD = 16 * B, SYNC = 16.5 * B, TICK = 19.5 * B, SYNC2 = 20 * B
+const TYPE = L.type, T0 = 13 * B, ADD = 16 * B, SYNC = 16.5 * B, TICK = 19.5 * B, SYNC2 = 20 * B
 const EACH = 33.5 * B, RUB = 27 * B, PAY = 31 * B, SPLIT = 32.5 * B
 type Ev = { t: number; run: () => void }
 const quick = 'input[aria-label="Quick add grocery item"]'
@@ -46,17 +47,17 @@ const EVENTS: Ev[] = [
   ...[...TYPE].map((_, i) => ({ t: T0 + i * (B / 4), run: () => film('mamaList').type(quick, TYPE.slice(0, i + 1)) })),
   { t: ADD, run: () => film('mamaList').click('button[type=submit]|Add') },
   { t: SYNC, run: deliver },
-  { t: TICK, run: () => film('ayahShop').click('button[role=checkbox][aria-label^="Mark Milk"]') },
+  { t: TICK, run: () => film('ayahShop').click(`button[role=checkbox][aria-label^="Mark ${L.milk}"]`) },
   { t: SYNC2, run: deliver },
-  { t: RUB, run: () => film('chores').click('button[role=checkbox][aria-label*="rubbish"]') },
+  { t: RUB, run: () => film('chores').click(`button[role=checkbox][aria-label*="${L.rubbish}"]`) },
   { t: PAY, run: () => film('bills').click('button|Mark paid') },
   { t: SPLIT, run: () => film('bills').click('#pay-bill-form input[type=checkbox]') },
 ]
 type Tap = { p: Phone; t: number; sel: string; x?: number }
 const TAPS: Tap[] = [
   { p: 'mamaList', t: ADD, sel: 'button[type=submit]|Add' },
-  { p: 'ayahShop', t: TICK, sel: 'button[role=checkbox][aria-label^="Mark Milk"]' },
-  { p: 'chores', t: RUB, sel: 'button[role=checkbox][aria-label*="rubbish"]' },
+  { p: 'ayahShop', t: TICK, sel: `button[role=checkbox][aria-label^="Mark ${L.milk}"]` },
+  { p: 'chores', t: RUB, sel: `button[role=checkbox][aria-label*="${L.rubbish}"]` },
   { p: 'bills', t: PAY, sel: 'button|Mark paid' },
   { p: 'bills', t: SPLIT, sel: '#pay-bill-form input[type=checkbox]' },
 ]
@@ -77,7 +78,7 @@ function Screen({ p, w, h, top = 0, t, style }: { p: Phone; w: number; h: number
   const k = tap ? lin(t, tap.t - 0.2, 0.2) : 0, off = tap ? lin(t, tap.t, 0.2) : 0
   return (
     <div className="absolute overflow-hidden bg-canvas" style={{ width: w, height: h, borderRadius: 52, boxShadow: '0 0 0 10px #252b27, 0 50px 90px -30px rgb(37 43 39 / .45)', ...style }}>
-      <iframe ref={(e) => { if (e) frames[p] = e }} src={SCREENS[p].src} title={p} style={{ position: 'absolute', left: 0, top: -top * s, width: SCREENS[p].w, height: SCREENS[p].h, border: 0, transform: `scale(${s})`, transformOrigin: '0 0' }} />
+      <iframe ref={(e) => { if (e) frames[p] = e }} src={`${SCREENS[p].src}&lang=${LANG}`} title={p} style={{ position: 'absolute', left: 0, top: -top * s, width: SCREENS[p].w, height: SCREENS[p].h, border: 0, transform: `scale(${s})`, transformOrigin: '0 0' }} />
       {spot && <span style={{ position: 'absolute', left: spot.x * s, top: (spot.y - top) * s, width: 120, height: 120, margin: -60, borderRadius: 99, background: 'rgb(37 43 39 / .28)', border: '4px solid rgb(255 255 255 / .8)', opacity: k * (1 - off), transform: `scale(${mix(1.5, 0.75, out(k)) + off * 0.9})` }} />}
     </div>
   )
@@ -114,11 +115,11 @@ function Bubble({ t, at, who, y, side = 'l', size = 88, tone = 'white', dotsFrom
 function Hook({ t }: { t: number }) {
   return (
     <div className="absolute inset-0 bg-canvas" style={{ transform: `scale(${mix(1, 1.035, t / 4)})` }}>
-      <Bubble t={t} at={-0.12} who="mama" y={262} size={116} tone="green">Who finished<br />the milk?</Bubble>
-      <Bubble t={t} at={2 * B} who="ayah" y={690} side="r">Not me.</Bubble>
-      <Bubble t={t} at={3 * B} who="kakak" y={890}>Not me.</Bubble>
-      <Bubble t={t} at={4 * B} who="aiman" y={1090} side="r">Not me.</Bubble>
-      <Bubble t={t} at={6 * B} dotsFrom={5 * B} who="ayah" y={1290} tone="orange">We had milk?</Bubble>
+      <Bubble t={t} at={-0.12} who="mama" y={262} size={L.hookSize} tone="green">{L.hook[0]}<br />{L.hook[1]}</Bubble>
+      <Bubble t={t} at={2 * B} who="ayah" y={690} side="r" size={L.noSize}>{L.no}</Bubble>
+      <Bubble t={t} at={3 * B} who="kakak" y={890} size={L.noSize}>{L.no}</Bubble>
+      <Bubble t={t} at={4 * B} who="aiman" y={1090} side="r" size={L.noSize}>{L.no}</Bubble>
+      <Bubble t={t} at={6 * B} dotsFrom={5 * B} who="ayah" y={1290} tone="orange">{L.had}</Bubble>
     </div>
   )
 }
@@ -146,7 +147,7 @@ function Reveal({ t }: { t: number }) {
       <div className="absolute flex flex-col items-center text-center" style={{ left: 0, right: 0, top: 470 }}>
         <DrawnLogo t={t} at={3.85} size={400} />
         <p style={{ ...H, fontSize: 130, marginTop: 50 }}><Rise t={t} at={4}>RumahKu</Rise></p>
-        <p style={{ ...H, fontSize: 92, marginTop: 60, fontWeight: 700 }}><Rise t={t} at={4.12}>Run your home</Rise><Rise t={t} at={4.2}><span className="text-accent-400">together.</span></Rise></p>
+        <p style={{ ...H, fontSize: 92, marginTop: 60, fontWeight: 700 }}><Rise t={t} at={4.12}>{L.tag[0]}</Rise><Rise t={t} at={4.2}><span className="text-accent-400">{L.tag[1]}</span></Rise></p>
       </div>
     </Green>
   )
@@ -164,10 +165,10 @@ function Groceries({ t }: { t: number }) {
   const on = t >= S3 - 0.05 && t < S4
   return (
     <div className="absolute inset-0" style={{ transform: `translateX(${on ? gone : 3000}px)` }}>
-      <Title><Rise t={t} at={S3 + 0.1}>One list.</Rise><Rise t={t} at={S3 + 0.2}>Everyone’s phone.</Rise></Title>
-      <Who t={t} at={S3 + 0.2} id="mama" where="at home" y={490} />
+      <Title><Rise t={t} at={S3 + 0.1}>{L.list[0]}</Rise><Rise t={t} at={S3 + 0.2}>{L.list[1]}</Rise></Title>
+      <Who t={t} at={S3 + 0.2} id="mama" where={L.home} y={490} />
       <Screen p="mamaList" t={t} top={64} w={840} h={380} style={{ left: 100, top: 596, transform: `translateY(${(1 - a) * 1400}px)` }} />
-      <Who t={t} at={S3 + 0.35} id="ayah" where="at the shop" y={1016} />
+      <Who t={t} at={S3 + 0.35} id="ayah" where={L.shop} y={1016} />
       <Screen p="ayahShop" t={t} top={64} w={840} h={600} style={{ left: 100, top: 1108, transform: `translate(${nudge}px, ${(1 - b) * 1400}px)` }} />
     </div>
   )
@@ -178,13 +179,13 @@ function Pages({ t }: { t: number }) {
   const w = 780, h = 545 * (w / 360)
   return (
     <div className="absolute inset-0" style={{ transform: `translateX(${on ? 0 : 3000}px)` }}>
-      <Title><Rise t={t} at={S4 + 0.05} end={S5}>The rubbish has</Rise><Rise t={t} at={S4 + 0.15} end={S5}>a name on it.</Rise></Title>
-      <Title><Rise t={t} at={S5 + 0.02}  end={S6 - 0.05}>Split the TNB bill</Rise><Rise t={t} at={S5 + 0.12} end={S6 - 0.05}>with one tick.</Rise></Title>
+      <Title><Rise t={t} at={S4 + 0.05} end={S5}>{L.chore[0]}</Rise><Rise t={t} at={S4 + 0.15} end={S5}>{L.chore[1]}</Rise></Title>
+      <Title><Rise t={t} at={S5 + 0.02}  end={S6 - 0.05}>{L.bill[0]}</Rise><Rise t={t} at={S5 + 0.12} end={S6 - 0.05}>{L.bill[1]}</Rise></Title>
       <div className="absolute overflow-hidden bg-canvas" style={{ left: 150, top: 530, width: w, height: h, borderRadius: 52, boxShadow: '0 0 0 10px #252b27, 0 50px 90px -30px rgb(37 43 39 / .45)', transform: `translateY(${(1 - up) * 1500 + down * 1500}px)` }}>
         <Screen p="chores" t={t} w={w} h={h} style={{ left: -swap * w, top: 0, borderRadius: 0, boxShadow: 'none' }} />
         <Screen p="bills" t={t} w={w} h={h} style={{ left: (1 - swap) * w, top: 0, borderRadius: 0, boxShadow: 'none' }} />
       </div>
-      <div className="absolute rounded-full bg-accent-400 text-ink shadow-pop" style={{ ...H, left: 450, top: 1368, padding: '22px 44px 28px', fontSize: 58, opacity: lin(t, EACH, 0.08), transform: `translateY(${down * 1500}px) scale(${mix(0.5, 1, back(lin(t, EACH, 0.3)))})` }}>RM 46.50 each</div>
+      <div className="absolute rounded-full bg-accent-400 text-ink shadow-pop" style={{ ...H, left: L.eachX, top: 1368, padding: '22px 44px 28px', fontSize: 58, opacity: lin(t, EACH, 0.08), transform: `translateY(${down * 1500}px) scale(${mix(0.5, 1, back(lin(t, EACH, 0.3)))})` }}>{L.each}</div>
     </div>
   )
 }
@@ -194,11 +195,11 @@ function Punchline({ t }: { t: number }) {
   const c = back(lin(t, S6 + 3 * B + 0.1, 0.35)), now = new Date().toISOString()
   return (
     <div className="absolute inset-0">
-      <Title y={430} size={124}><span className="text-ink"><Rise t={t} at={S6 - 0.1}>Still no idea</Rise><Rise t={t} at={S6 - 0.02}>who finished</Rise><Rise t={t} at={S6 + 0.06}>the milk.</Rise></span></Title>
-      <Title y={930} size={124}><span className="text-sage-700"><Rise t={t} at={S6 + 3 * B} d={0.28}>But Ayah</Rise><Rise t={t} at={S6 + 3 * B + 0.06} d={0.28}>bought more.</Rise></span></Title>
+      <Title y={430} size={124}><span className="text-ink"><Rise t={t} at={S6 - 0.1}>{L.still[0]}</Rise><Rise t={t} at={S6 - 0.02}>{L.still[1]}</Rise><Rise t={t} at={S6 + 0.06}>{L.still[2]}</Rise></span></Title>
+      <Title y={930} size={124}><span className="text-sage-700"><Rise t={t} at={S6 + 3 * B} d={0.28}>{L.but[0]}</Rise><Rise t={t} at={S6 + 3 * B + 0.06} d={0.28}>{L.but[1]}</Rise></span></Title>
       <div className="absolute" style={{ left: 90, top: 1270, width: 360, transform: `scale(${2.36 * mix(0.7, 1, c)})`, transformOrigin: '0 0', opacity: lin(t, S6 + 3 * B + 0.1, 0.1) }}>
         <AuthContext.Provider value={{ user: { id: 'mama' } } as any}><HouseholdContext.Provider value={{ memberByUserId: (id: string) => members.find((m) => m.user_id === id) } as any}>
-          <Card className="overflow-hidden shadow-pop"><ul><GroceryItemRow onToggle={() => {}} onEdit={() => {}} onDelete={() => {}} item={{ id: 'x', name: 'Milk', quantity: 2, unit: 'L', category: 'dairy_eggs', notes: null, is_purchased: true, purchased_at: now, purchased_by: 'ayah', created_by: 'mama', created_at: now } as any} /></ul></Card>
+          <Card className="overflow-hidden shadow-pop"><ul><GroceryItemRow onToggle={() => {}} onEdit={() => {}} onDelete={() => {}} item={{ id: 'x', name: L.milk, quantity: 2, unit: 'L', category: 'dairy_eggs', notes: null, is_purchased: true, purchased_at: now, purchased_by: 'ayah', created_by: 'mama', created_at: now } as any} /></ul></Card>
         </HouseholdContext.Provider></AuthContext.Provider>
       </div>
     </div>
@@ -210,9 +211,9 @@ function Outro({ t }: { t: number }) {
     <Green>
       <div className="absolute flex flex-col items-center text-center" style={{ left: 0, right: 0, top: 440 }}>
         <DrawnLogo t={t} at={S7 - 0.15} size={280} />
-        <p style={{ ...H, fontSize: 116, marginTop: 46 }}><Rise t={t} at={S7 + 0.1}>Run your home</Rise><Rise t={t} at={S7 + 0.2}><span className="text-accent-400">together.</span></Rise></p>
+        <p style={{ ...H, fontSize: 116, marginTop: 46 }}><Rise t={t} at={S7 + 0.1}>{L.tag[0]}</Rise><Rise t={t} at={S7 + 0.2}><span className="text-accent-400">{L.tag[1]}</span></Rise></p>
         <div className="rounded-full bg-white text-sage-900" style={{ marginTop: 90, padding: '30px 52px 34px', fontSize: 52, fontWeight: 750, letterSpacing: '-0.02em', opacity: k, transform: `translateY(${(1 - k) * 50}px)` }}>rumahku-app1.netlify.app</div>
-        <p className="text-white/85" style={{ marginTop: 44, fontSize: 44, fontWeight: 550, opacity: out(lin(t, S7 + 0.65, 0.4)) }}>Start a household. Share the code.</p>
+        <p className="text-white/85" style={{ marginTop: 44, fontSize: 44, fontWeight: 550, opacity: out(lin(t, S7 + 0.65, 0.4)) }}>{L.start}</p>
       </div>
     </Green>
   )

@@ -1,5 +1,6 @@
 // In-memory stand-in for the Supabase client. Rows are placeholders; writes send
 // realtime events to this phone and (through the parent page) to the other one.
+import { L } from './lang'
 type Row = Record<string, any>
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 const day = (n: number) => { const d = new Date(Date.now()); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -14,8 +15,8 @@ const b = (id: string, name: string, category: string, amount: number, due: numb
   id, household_id: HID, name, category, amount, due_date: day(due), recurrence: 'monthly', reference: null, notes: null, paid_at: null, created_at: ago(9999) })
 export const db: Record<string, Row[]> = {
   grocery_lists: [{ id: 'list', household_id: HID, is_default: true }],
-  grocery_items: [g('bread', 'Bread', 1, 'loaf', 'bakery', 'kakak', 42, 'ayah'), g('rice', 'Rice', 5, 'kg', 'pantry', 'mama', 130), g('soap', 'Dish soap', 1, 'bottle', 'household', 'ayah', 200)],
-  chores: [c('rubbish', 'Take out the rubbish', 'aiman', -3, 'weekly', 'high'), c('dishes', 'Wash the dishes', 'kakak', 0, 'daily'), c('plants', 'Water the plants', 'ayah', 0, 'weekly'), c('fan', 'Clean the fans', 'mama', 2, 'monthly')],
+  grocery_items: [g('bread', L.bread, 1, L.loaf, 'bakery', 'kakak', 42, 'ayah'), g('rice', L.rice, 5, 'kg', 'pantry', 'mama', 130), g('soap', L.soap, 1, 'bottle', 'household', 'ayah', 200)],
+  chores: [c('rubbish', L.rubbish, 'aiman', -3, 'weekly', 'high'), c('dishes', L.dishes, 'kakak', 0, 'daily'), c('plants', L.plants, 'ayah', 0, 'weekly'), c('fan', L.fans, 'mama', 2, 'monthly')],
   chore_completions: [],
   bills: [b('tnb', 'TNB', 'electricity', 186, 1), b('water', 'Air Selangor', 'water', 24.5, 4), b('net', 'Unifi', 'internet', 139, 6)],
   bill_payments: [],

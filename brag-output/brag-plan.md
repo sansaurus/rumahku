@@ -27,3 +27,8 @@
 
 **Music:** original, C major, 120 BPM. Sparse pizzicato under the hook, the groove drops at 4 s, strips back at 18 s for the punchline, returns at 19.5 s and ends on a ringing chord. Effects are notes from the same key on the same grid.
 **Safe area:** readable text stays within y 250-1536 and out of the right 140 px of the lower half.
+
+## Malay version (`brag-ms.mp4`)
+
+Same picture, timing and music. All words live in `work/film/lang.ts`; render with `FILM_LANG=ms node shoot.cjs ...`.
+The captions, the chat and what the family typed are in Malay. The app's own buttons and labels stay in English, because that is what the real app shows.
