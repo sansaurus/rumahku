@@ -1,0 +1,8 @@
+@import '../app/src/index.css';
+@source '../app/src';
+@source './film.tsx';
+
+/* painted flat so the bars never drop out of a captured frame */
+nav, header.sticky { backdrop-filter: none !important; }
+header.sticky { background: var(--color-canvas) !important; }
+nav { background: var(--color-surface) !important; }

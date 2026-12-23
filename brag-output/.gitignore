@@ -1,0 +1,9 @@
+# Only the source of the film is kept. Everything else in work/ can be rebuilt.
+# work/app is a copy of the app: git archive d8db530 src public tsconfig.app.json | tar -x -C work/app
+work/*
+!work/film/
+!work/shoot.cjs
+!work/b.sh
+!work/sheet.sh
+!work/music.py
+!work/instruments.py

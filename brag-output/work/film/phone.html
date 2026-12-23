@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html{scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
+<script>
+/* Frozen clock (Wed 9 Dec 2026, 6:30 pm) that the film moves forward; long timers never fire on their own. */
+(() => { const RD = Date, base = new RD(2026, 11, 9, 18, 30, 0).getTime(); window.__t = 0;
+  class D extends RD { constructor(...a) { a.length ? super(...a) : super(base + window.__t * 1000) } static now() { return base + window.__t * 1000 } }
+  window.Date = D
+  const st = window.setTimeout.bind(window); window.setTimeout = (f, ms = 0, ...a) => (ms >= 1000 ? 0 : st(f, Math.min(ms, 1), ...a)); window.setInterval = () => 0 })()
+</script></head><body><div id="root"></div><script type="module" src="./phone.tsx"></script></body></html>
